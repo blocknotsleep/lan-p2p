@@ -1,0 +1,28 @@
+# Local development and signing files
+.DS_Store
+.env
+.env.*
+!.env.example
+*.p8
+*.p12
+*.mobileprovision
+*.provisionprofile
+*.keystore
+*.jks
+*.xcarchive/
+__pycache__/
+
+# Device identities, pairing records and local transfer logs
+.lan-p2p/
+identity.json
+peers.json
+state.lock
+*.log
+*.part
+
+# Reproducible packages and duplicate exports
+*.ipa
+*.apk
+*.aab
+*.dmg
+/lan-p2p/design/*.zip

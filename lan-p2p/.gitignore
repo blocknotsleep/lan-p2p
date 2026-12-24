@@ -1,0 +1,4 @@
+/target/
+/dist/
+/.lan-p2p/
+.DS_Store

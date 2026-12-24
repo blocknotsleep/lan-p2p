@@ -1,0 +1,19 @@
+[package]
+name = "lan-p2p-android"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lib]
+name = "lanp2p"
+crate-type = ["cdylib"]
+
+# Only this JNI boundary needs raw descriptor ownership and an exported symbol.
+[lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+
+[target.'cfg(unix)'.dependencies]
+lan-p2p-mobile = { path = "../mobile" }
+anyhow.workspace = true
+serde_json.workspace = true
+jni = "0.21"

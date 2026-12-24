@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>局域互传 · macOS 交互设计预览</title>
+<style>
+*{box-sizing:border-box}body,h1,h2,p{margin:0}body{--accent:#086c56;--selected:#e7f8f0;--bg:#f5f7f7;--fg:#172622;--sub:#717d7a;--card:#fff;--line:#101e2015;--aText:white;--hover:#00000007;font:14px/1.4 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;color:var(--fg);min-height:100vh;background:radial-gradient(100% 95% at 12% 0%,#f8fbf9,transparent),linear-gradient(125deg,#dce9e6,#bedbd1);display:grid;grid-template-rows:auto 1fr auto}
+body.B{--accent:#355ee3;--bg:#f6f7fa;--selected:#eaf0ff;--fg:#20253a;--sub:#767b8b;background:linear-gradient(130deg,#f3f6ff,#becdec)}
+body.C{--accent:#c1f58e;--bg:#282a2e;--fg:#f4f5f7;--sub:#abaeb7;--card:#32353b;--selected:#3b493b;--line:#ffffff19;--aText:#15220d;--hover:#ffffff0c;background:radial-gradient(110% 110% at 95% 0%,#3c5852,transparent),linear-gradient(140deg,#384048,#161e23)}
+button,input{font:inherit;color:inherit}button{border:0;background:transparent;cursor:pointer;border-radius:9px;padding:0;white-space:nowrap;transition:background .14s,transform .14s,box-shadow .14s;display:inline-flex;align-items:center;justify-content:center;gap:7px;font-weight:500}
+button:hover{background:var(--hover)}button:active{transform:scale(.98)}button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}button:disabled{opacity:.55;cursor:default}svg{display:block;flex-shrink:0}svg.icon{width:18px;height:18px;stroke:currentColor;stroke-width:1.7;fill:none;stroke-linecap:round;stroke-linejoin:round}
+nav,.row,.bar,.foot,.heading,.title,.lights,.meta{display:flex;align-items:center;gap:10px}nav{justify-content:center;margin:24px 10px 10px}.switch{display:inline-flex;background:#0000000d;padding:4px;border-radius:12px}.switch button{padding:8px 20px;gap:9px;color:var(--sub);font-size:14px}.switch button.current{color:var(--fg);background:var(--card);box-shadow:0 1px 3px #0001,0 2px 6px #0001}.switch b{font:600 12px ui-monospace,monospace;opacity:.88}
+main{display:flex;align-items:center;justify-content:center;padding:19px 24px;min-width:0}
+footer{text-align:center;font-size:13px;opacity:.72;margin:12px 10px 24px;letter-spacing:.3px}
+.app{width:min(960px,100%);overflow:hidden;position:relative;border-radius:19px;background:var(--bg);box-shadow:0 30px 67px -28px #142d3c4f,0 3px 10px -3px #2539341c,0 0 0 1px #1433361b}
+.bar{background:var(--card);padding:16px 24px 16px 20px;min-height:66px;border-bottom:1px solid var(--line)}.lights{gap:8px;margin-right:14px}.lights i{width:12px;height:12px;border-radius:100%;background:#ff6058;border:1px solid #0001}.lights i+i{background:#ffbf3d}.lights i:last-child{background:#2fca48}.title{font-weight:650;gap:10px;font-size:16px;letter-spacing:.3px}.grow{flex:1}.spacer{height:18px;width:1px;background:var(--line);margin:0 3px}.plain{padding:7px 11px;font-size:14px}.primary,.secondary{font-weight:600;padding:10px 18px;border-radius:10px}.primary{background:var(--accent);color:var(--aText)}.primary:hover{background:var(--accent);filter:brightness(1.08)}.bar .primary{padding:8px 14px;font-weight:550}.secondary{box-shadow:inset 0 0 0 1px var(--line),0 1px 3px #00000009;background:var(--card)}.secondary:hover{background:var(--selected)}.content{padding:26px 30px 28px}
+h1{font-size:24px;letter-spacing:-.3px;font-weight:640}h2{font-weight:650;font-size:18px}.sub{color:var(--sub);font-size:13px}.heading{margin-bottom:19px;gap:12px}.small{border-radius:8px;padding:3px;background:#808b9a1c}.small button{padding:4px 14px;font-size:13px;border-radius:6px}.meta{color:var(--sub);font-size:12px;gap:6px}.meta i{width:7px;height:7px;background:#21b675;border-radius:50%;display:inline-block}.meta i.off{background:#afbabd}
+.tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.tile{background:var(--card);border-radius:16px;box-shadow:0 1px 3px #12342007,inset 0 0 0 1px var(--line);padding:17px 16px 15px;position:relative;flex-direction:column;gap:5px;min-height:180px}
+.tile:hover{background:var(--card);box-shadow:0 5px 12px #1020380d,inset 0 0 0 1px var(--accent);transform:translateY(-1px)}.tile.selected{box-shadow:inset 0 0 0 2px var(--accent);background:var(--selected)}.tile .meta{position:absolute;top:15px;left:16px}.tile strong{font-size:15px;font-weight:620}.tile .id{font-size:12px;color:var(--sub);font-variant-numeric:tabular-nums;letter-spacing:.4px}.check{width:19px;height:19px;background:var(--accent);color:var(--aText);display:flex;align-items:center;justify-content:center;border-radius:50%;position:absolute;right:14px;top:14px}.check .icon{width:14px;stroke-width:2.6}.device{height:92px;width:110px;filter:drop-shadow(0 4px 4px #0a2c4326);margin-bottom:4px}.tile.off .device{filter:grayscale(.68) opacity(.58)}.off strong{color:var(--sub)}
+.foot{background:var(--card);border-top:1px solid var(--line);min-height:85px;padding:18px 30px}.foot .primary{min-width:132px}.foot .sub{margin-top:2px}.foot .icon{width:17px}.foot .status{color:var(--accent);width:38px;height:38px;display:grid;place-items:center;border-radius:12px;background:var(--selected)}.status svg.icon{width:22px;height:22px}.dropzone{display:flex;align-items:center;justify-content:center;text-align:center;border:1.5px dashed #79869a60;border-radius:14px;gap:9px;flex-direction:column;padding:24px;background:var(--bg);width:100%;flex:1;min-height:130px}.dropzone:hover,.drag{background:var(--selected)!important;box-shadow:inset 0 0 0 2px var(--accent)!important}.dropzone .icon{width:30px;height:30px;color:var(--accent)}
+.B .app{width:min(1020px,100%)}.B .content{padding:27px}.B .tiles{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.B .tile{flex-direction:row;min-height:116px;text-align:left;padding:14px;justify-content:flex-start;gap:10px}.B .tile .meta{position:static}.B .tile .id{margin:6px 0}.B .tile .device{width:64px;height:80px;margin:0}.B .tile strong{display:block}.B .check{width:16px;height:16px;right:12px;top:12px}.split{display:grid;grid-template-columns:minmax(0,1fr) 348px}.inspector{display:flex;flex-direction:column;gap:19px;padding:28px 24px;background:var(--card);border-left:1px solid var(--line)}
+.inspector .row{gap:7px}.inspector .primary{font-size:15px;min-height:45px}.inspector .sub{font-size:12px}.file{display:flex;align-items:center;gap:11px;padding:12px;border-radius:12px;box-shadow:inset 0 0 0 1px var(--line);background:var(--card);min-width:0}.file strong{font-weight:580;white-space:nowrap;display:block;overflow:hidden;text-overflow:ellipsis}.file .grow{min-width:0;text-align:left}.file .sub{margin-top:5px}.mini{width:27px;height:27px;color:var(--sub)}.mini .icon{width:15px}.inspector .heroDevice{padding:15px 0;text-align:center;background:var(--selected);border-radius:14px;display:grid;place-items:center;gap:6px}.heroDevice .device{height:105px}.waiting{font-weight:600;line-height:1.7;color:var(--accent)}.B .foot{min-height:60px;padding:14px 26px}.B .foot .sub{font-size:12px}
+.C .app{width:min(588px,100%);box-shadow:0 35px 70px -19px #0007,0 0 0 1px #ffffff26}.C .bar{background:var(--bg);border:none;padding:19px 20px 11px}.C .title{font-size:15px;gap:8px}.C .lights{margin-right:7px}.C .content{padding:18px 26px 26px}.C h1{font-size:17px}.C .heading{margin-bottom:13px}.C .tiles{display:flex;gap:8px;overflow:auto;padding:1px}.C .tile{min-height:113px;min-width:calc((100% - 24px)/4);padding:10px 0 8px;gap:2px;border-radius:12px}.C .tile strong{font-size:12px}.C .tile .device{height:65px;width:70px}.C .tile .meta{top:11px;left:11px}.C .tile .meta span,.C .tile .id{display:none}.C .check{width:15px;height:15px;top:8px;right:8px}.C .check svg{width:12px}.C .file{padding:16px;gap:16px;margin:19px 0;background:#34383e}.C .file .preview{width:100px;height:76px}.C .file strong{font-size:16px}.C .file .mini{align-self:flex-start}.C .dropzone{margin:18px 0}.C .primary{font-size:15px}.C .foot{padding:14px 26px;min-height:0;background:#0001}.C .foot .meta{font-size:12px}.C .status,.C .selected{--accent:#bafa89}.C .switch button:not(.current){color:#e2e9e8}.C .switch button.current{color:var(--accent)}
+.preview{border-radius:9px;width:48px;height:48px;background:var(--selected);overflow:hidden;position:relative;color:var(--accent);display:grid;place-items:center;flex-shrink:0}.preview .icon{width:24px;height:24px}.file .preview .scene{width:100%;height:100%;position:absolute}
+.mask{position:absolute;inset:0;display:grid;place-items:center;background:#0a172949;backdrop-filter:blur(4px);z-index:3;padding:15px}.modal{padding:22px;background:var(--card);border-radius:19px;width:min(360px,100%);box-shadow:0 9px 45px -9px #0004;text-align:center}.modal .switch{margin:21px 0 3px}.modal .sub{margin-top:8px}.code{letter-spacing:4px;font:650 28px ui-monospace,monospace;display:block;background:var(--selected);color:var(--accent);padding:17px 8px;margin:16px 0;border-radius:12px}.qr{display:block;margin:15px auto}.modal .primary{margin-top:19px;width:100%}.modal .file{margin-top:16px}.tag{color:var(--sub);font-size:12px}.modal a{color:var(--accent)}[hidden]{display:none!important}
+@media(max-width:890px){.split{grid-template-columns:1fr}.B .inspector{border:0}.B .inspector .heroDevice{display:none}}@media(max-width:710px){main{padding:10px}.switch button{font-size:12px;padding:7px 9px}.lights{display:none}.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.content,.B .content,.foot,.bar{padding:15px}.bar .title{font-size:14px}.bar .plain{font-size:0;gap:0}.B .tile{display:flex;flex-direction:column;text-align:center}.B .tile .meta{justify-content:center}.tile .meta{font-size:0;top:14px}.foot{flex-wrap:wrap}.tile .meta span{display:none}.C .tile{min-width:105px}.sub{font-size:12px}.heading h1{font-size:18px}.foot .status{display:none}.foot .primary{min-width:95px}.C .file .preview{width:64px;height:64px}.C .content{padding:14px}.heading>.sub{display:none}.title svg{width:22px}.modal{margin:auto}.mask{position:fixed}.C .primary{font-size:14px}.C .row{flex-wrap:wrap}}
+</style>
+<nav aria-label="选择预览方案"><div class="switch"><button data-act="A"><b>A</b> 设备网格</button><button data-act="B"><b>B</b> 双栏发送</button><button data-act="C"><b>C</b> 迷你工作台</button></div></nav>
+<main><section class="app" aria-label="Mac 应用设计预览"></section></main>
+<footer>交互设计预览 · 设备与配对信息均为示例 · 文件仅在本机显示，不会发送</footer>
+<input type="file" id="file" hidden>
+<script>
+const app=document.querySelector('.app'),picker=document.getElementById('file')
+const glyph={
+ plus:'M12 5v14M5 12h14',x:'M6 6l12 12M6 18 18 6',arrow:'M5 12h14m-6-6 6 6-6 6',
+ folder:'M3 18V6a2 2 0 012-2h4l2 3h8a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2zM3 10h18',
+ send:'M21 3 3 10l8 3 3 8 7-18zm-10 10L21 3',check:'M5 12l4 4 10-10',
+ link:'M10 7H8a5 5 0 000 10h2m4 0h2a5 5 0 000-10h-2m-6 5h8',
+ clock:'M12 7v5l3 2m6-2a9 9 0 11-18 0 9 9 0 0118 0z',
+ file:'M5 4a2 2 0 012-2h7l5 5v13a2 2 0 01-2 2H7a2 2 0 01-2-2zM14 2v6h5m-10 5h6m-6 4h4',
+ up:'M4 14v4a2 2 0 002 2h12a2 2 0 002-2v-4M12 4v11M7 9l5-5 5 5',
+ shield:'M12 2 4 5v6c0 5 3 8 8 11 5-3 8-6 8-11V5zM8.5 11.5l2.5 2.5 4.7-5',
+ qr:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h2v3m5-3v3m-7 4h3m4 0h-1',
+ phone:'M8 2h8a2 2 0 012 2v16a2 2 0 01-2 2H8a2 2 0 01-2-2V4a2 2 0 012-2zM11 19h2',
+ computer:'M4 4h16v12H4zM2 19h20'
+}
+function icon(key){return `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="${glyph[key]}"/></svg>`}
+const mark=`<svg width="28" height="28" viewBox="0 0 44 44"><rect width="44" height="44" rx="13" fill="#075f4d"/><path d="M11 17h21l-6-6" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke="#c8fd93" stroke-width="3.4"/><path d="M33 27H12l6 6" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke="white" stroke-width="3.4"/></svg>`
+const devices=[
+ ['Pixel 8 Pro','e39d 06a1 2bc4','#214abb','#67c0ff','#c4edff'],
+ ['小米 15 Pro','af04 9685 b210','#164f50','#27ac94','#d2ef86'],
+ ['OPPO Find X8','acd0 7a2b 1168','#a72756','#fb7968','#ffda9c'],
+ ['Galaxy S24','18f5 99b0 25df','#441f88','#846bfb','#e1c1fe'],
+ ['vivo X200','be02 70cd 0990','#1d3548','#75abb6','#daf9fb'],
+ ['一加 13','8dda 9743 8231','#af461d','#fbad5d','#fff197']
+]
+let uid=0
+function phone(i){
+ const [,,dark,middle,light]=devices[i],id='s'+ ++uid
+ return `<svg viewBox="0 0 110 100" class="device" aria-hidden="true"><defs>
+ <linearGradient id="${id}a" x1=".1" y1=".1" x2=".9" y2="1"><stop stop-color="${light}"/><stop offset=".49" stop-color="${middle}"/><stop offset=".85" stop-color="${dark}"/></linearGradient>
+ <linearGradient id="${id}b" x1="0" y1=".1" x2=".9" y2=".75"><stop stop-color="${dark}"/><stop offset=".48" stop-color="${middle}"/><stop offset="1" stop-color="${light}"/></linearGradient>
+ <linearGradient id="${id}c" x1=".3" y1="0" x2=".5" y2=".9"><stop stop-color="${middle}"/><stop offset=".86" stop-color="${dark}"/></linearGradient>
+ <linearGradient id="${id}edge" x1=".12" y1="0" x2=".88" y2=".88"><stop stop-color="#191d21"/><stop offset=".45" stop-color="#b1bcc5"/><stop offset=".9" stop-color="#424a54"/></linearGradient>
+ <clipPath id="${id}p"><rect x="34" y="6" width="42" height="88" rx="${i===3?4:8}"/></clipPath></defs>
+ <path d="M31 23v8m0 5v11m48-20v17" stroke="#585f69" stroke-width="1.5" stroke-linecap="round"/>
+ <rect x="31" y="3" width="48" height="94" rx="${i===3?7:11}" stroke="url(#${id}edge)" stroke-width="1.4" fill="#121519"/>
+ <g clip-path="url(#${id}p)"><rect x="34" y="6" width="42" height="88" fill="url(#${id}a)"/>
+ <g transform="rotate(${[0,180,24,225,192,-28][i]} 55 50)">
+ <ellipse cx="39" cy="40" rx="37" ry="18" transform="rotate(-54 39 40)" fill="url(#${id}b)" />
+ <path d="M12 96C44 52 83 33 87 6L103 118H20Z" fill="url(#${id}b)"/>
+ <path d="M22 91 Q76 43 91 58 Q46 72 58 127 H15Z" fill="url(#${id}c)"/>
+ <ellipse cx="83" cy="96" rx="25" ry="43" transform="rotate(31 83 96)" fill="url(#${id}a)"/>
+ </g></g><circle cx="55" cy="9.5" r="1.7" fill="#171920"/><rect x="49" y="90.8" width="12" height="1.1" rx=".5" fill="white" opacity=".9"/></svg>`
+}
+const labels={A:'设备网格',B:'双栏发送',C:'迷你工作台'}
+const initial=()=>({active:0,only:false,file:null,dialog:'',queued:false,manual:false,selected:''})
+const choices={A:initial(),B:{...initial(),active:1,file:{name:'回归测试 · v2.8.apk',size:88709514,sample:true}},C:{...initial(),active:2,file:{name:'手势切换 · 参考视频.mp4',size:26289344,video:true}}}
+let mode=labels[location.hash.slice(1)]?location.hash.slice(1):'A',state=choices[mode]
+function btn(action,title,style='',symbol=''){return `<button type="button" data-act="${action}" class="${style}">${symbol?icon(symbol):''}${title}</button>`}
+function status(i){return `<span class="meta"><i class="${i<4?'':'off'}"></i><span>${i<4?'在线':'离线'}</span></span>`}
+function tile([name,id],i){
+ const on=i===state.active
+ if((state.only||mode==='C')&&i>3)return ''
+ const info=`<strong>${name}</strong><div class="id">${id}</div>`
+ return `<button class="tile ${on?'selected':''} ${i>3?'off':''}" data-device="${i}" aria-pressed="${on}" aria-label="${name}，${i<4?'在线':'离线'}">
+ ${on?`<span class="check">${icon('check')}</span>`:''}${phone(i)}
+ ${mode==='B'?`<div>${info}${status(i)}</div>`:status(i)+info}</button>`
+}
+function bar(){
+ return `<div class="bar"><div class="lights"><i></i><i></i><i></i></div>
+ <div class="title">${mark}局域互传</div><div class="grow"></div>
+ ${btn('inbox','收件箱','plain','folder')}<div class="spacer"></div>${btn('add','添加设备',mode==='C'?'plain':'primary','plus')}</div>`
+}
+function heading(){
+ if(mode==='C')return `<div class="heading"><h1>发送到</h1><div class="grow"></div><span class="meta"><i></i>4 台在线</span></div>`
+ return `<div class="heading"><h1>我的设备</h1><span class="sub">4 台在线</span><div class="grow"></div><div class="switch small">${btn('all','全部 6',state.only?'':'current')}${btn('online','在线 4',state.only?'current':'')}</div></div>`
+}
+const video=`<svg class="scene" viewBox="0 0 120 90" preserveAspectRatio="xMidYMid slice"><defs><linearGradient id="sky" x2="0" y2="1"><stop stop-color="#90abd2"/><stop offset=".57" stop-color="#ffd3b7"/><stop offset="1" stop-color="#abcdd5"/></linearGradient></defs><rect width="120" height="90" fill="url(#sky)"/><circle cx="84" cy="32" r="10" fill="#fff2ca"/><path d="M0 57L24 38 31 40 43 24 68 50 79 47 120 34V77H0" fill="#8b8097"/><path d="M0 35L17 46 31 47 47 61 69 65 92 54 120 57V90H0" fill="#454c67"/><path d="M0 63L23 70 53 73 81 64 104 47 120 48V90H0" fill="#22374e"/><circle cx="60" cy="45" r="15" fill="#0006"/><path d="M56 38l11 7-11 7z" fill="#fff"/></svg>`
+function formatSize(bytes){return bytes<1024?bytes+' B':bytes<1e6?(bytes/1024).toFixed(1)+' KB':(bytes/1e6).toFixed(1)+' MB'}
+function esc(text){return text.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')}
+function fileLine(file=state.file,canRemove=true){
+ return `<div class="file"><div class="preview">${file.video?video:icon('file')}</div><div class="grow"><strong>${esc(file.name)}</strong><div class="sub">${formatSize(file.size)}${file.sample||file.video?' · 示例文件':''}</div></div>${canRemove?`<button data-act="remove" class="mini" aria-label="移除文件">${icon('x')}</button>`:''}</div>`
+}
+function fileControl(){
+ return state.file?fileLine():`<button class="dropzone" data-act="pick">${icon('up')}<strong>拖入文件或点击选择</strong><p class="sub">支持视频、安装包和文档</p></button>`
+}
+function action(){
+ if(state.queued)return btn('cancel','取消发送','secondary')
+ return state.file?btn('send','发送文件','primary','send'):btn('pick','选择文件','primary','plus')
+}
+function footer(){
+ return `<div class="foot"><span class="meta">${icon('shield')}已启用加密传输</span><div class="grow"></div><span class="meta">${icon('computer')}MacBook Pro</span></div>`
+}
+function screen(){
+ const i=state.active,[name,id]=devices[i]
+ const target=`<strong>发给 ${name}</strong><div class="sub">${state.queued?'等待手机领取 · 设计预览':state.file?esc(state.file.name)+' · '+formatSize(state.file.size):'选择文件，或直接拖到设备上'}</div>`
+ const tiles=`<div class="tiles">${devices.map(tile).join('')}</div>`
+ if(mode==='A')return `<div class="content">${heading()}${tiles}</div><div class="foot"><div class="status">${icon(state.queued?'clock':'send')}</div><div class="grow" style="min-width:0;overflow-wrap:anywhere">${target}</div>${state.file&&!state.queued?btn('remove','移除','plain'):''}${action()}</div>`
+ if(mode==='B')return `<div class="split"><div class="content">${heading()}${tiles}</div>
+ <aside class="inspector"><div class="row"><h2>发送文件</h2><div class="grow"></div>${btn('pick','更换文件','plain','folder')}</div>
+ <div class="heroDevice">${phone(i)}<h2>${name}</h2><div class="sub">ID　${id}</div></div>
+ <div class="row"><strong>${state.queued?'等待手机领取':'待发送'}</strong><div class="grow"></div>${state.file?'<span class="sub">1 个文件</span>':''}</div>
+ ${fileControl()}<div style="flex:1"></div>${action()}</aside></div>${footer()}`
+ return `<div class="content">${heading()}${tiles}${fileControl()}<div class="row">
+ ${state.queued?'<div class="waiting">等待手机领取</div>':btn('pick','选择文件','secondary','folder')}<div class="grow"></div>${state.queued?btn('cancel','取消发送','secondary'):btn(state.file?'send':'pick','发给 '+name,'primary','send')}</div></div>${footer()}`
+}
+function fakeQR(){
+ // Decorative, incomplete finder pattern. Nothing is encoded.
+ let bits=''
+ for(let y=0;y<29;y++)for(let x=0;x<29;x++){
+  const small=(x<=7||x>=21)&&y<=7||x<=7&&y>=21
+  const ix=x>20?x-22:x,iy=y>20?y-22:y
+  const side=Math.max(Math.abs(ix-3),Math.abs(iy-3))
+  if(small?(side===3||side<=1):(Math.sin(17*x+53*y+12*x*y)>.05))bits+=`<rect x="${x}" y="${y}" width="1" height="1"/>`
+ }
+ return `<svg class="qr" viewBox="-3 -3 35 35" width="166" height="166" style="border-radius:12px;background:white" aria-label="仅示意，无法扫码"><g fill="#122527">${bits}</g><rect x="6" y="11" width="17" height="7" fill="white"/><text x="14.5" y="16" font-size="4px" text-anchor="middle" font-weight="800">DEMO</text></svg>`
+}
+function dialog(){
+ if(!state.dialog)return ''
+ const [name,id]=devices[state.active]
+ const box=(title,content)=>`<div class="mask"><section class="modal" role="dialog" aria-modal="true" aria-label="${title}"><div class="row"><h2>${title}</h2><div class="grow"></div><button data-act="close" aria-label="关闭" class="mini">${icon('x')}</button></div>${content}</section></div>`
+ if(state.dialog==='add')return box('添加设备',`<div class="switch small">${btn('scan','扫码配对',!state.manual?'current':'','qr')}${btn('manual','手动输入',state.manual?'current':'','link')}</div>
+ ${state.manual?'<div class="code">8236 0471</div><p>电脑地址　<strong>192.0.2.12</strong></p><p class="sub">手机选择「输入配对码」，填写地址与 8 位数字。</p>':fakeQR()+'<p>用手机「局域互传」扫描二维码</p>'}
+ <p class="sub">仅作配对示意 · 示例无法用于真实连接</p>${btn('done','模拟配对成功','primary') }`)
+ if(state.dialog==='inbox')return box('收件箱',`<p class="sub">今天 · 示例文件</p>${fileLine({name:'ScreenRecord_1223.mp4',size:110993641,sample:true},false)}${fileLine({name:'运行日志.txt',size:61419,sample:true},false)}${btn('close','完成','primary')}`)
+ if(state.dialog==='send')return box('确认发送',`<div class="heroDevice" style="padding-top:16px">${phone(state.active)}<h2>${name}</h2><div class="sub">ID　${id}</div></div>${fileLine(state.file,false)}<p class="sub">在手机端点「接收文件」领取。</p>${btn('confirm','模拟发送','primary','send')}`)
+ if(state.dialog==='offline')return box('设备离线','<p class="sub">请在同一局域网打开手机端应用，再选择该设备。</p>'+btn('close','知道了','primary'))
+ return box('设备已添加','<p class="sub">示例配对已完成，授权有效期为 30 天。</p>'+btn('close','完成','primary'))
+}
+function render(){
+ document.body.className=mode
+ document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('current',b.dataset.act===mode))
+ app.innerHTML=bar()+screen()+dialog()
+ if(state.dialog)app.querySelector('.modal button').focus({preventScroll:true})
+}
+function addFile(file){if(!file)return;state.file=file;state.queued=false;state.dialog='';render()}
+function activate(key){
+ if(labels[key]){mode=key;state=choices[mode];state.dialog='';history.replaceState(null,'','#'+mode)}
+ else if(['close','add','inbox','send','done'].includes(key)){state.dialog=key==='close'?'':key;state.manual=false}
+ else if(key==='all'||key==='online')state.only=key==='online'
+ else if(key==='pick'){picker.value='';picker.click();return}
+ else if(key==='confirm'){state.dialog='';state.queued=true}
+ else if(key==='manual'||key==='scan')state.manual=key==='manual'
+ else if(key==='cancel'||key==='remove'){state.file=null;state.queued=false}
+ render()
+}
+function choose(i){if(i>=4)state.dialog='offline';else {if(i!==state.active)state.queued=false;state.active=i}render()}
+document.addEventListener('click',e=>{
+ const b=e.target.closest('button')
+ if(e.target.className==='mask')activate('close')
+ if(!b)return
+ if(b.hasAttribute('data-device'))choose(+b.dataset.device)
+ else activate(b.dataset.act)
+})
+picker.addEventListener('change',()=>addFile(picker.files[0]))
+document.addEventListener('keydown',e=>{
+ if(e.key==='Escape')activate('close')
+ if(e.metaKey&&e.key==='o'&&!state.dialog){e.preventDefault();activate('pick')}
+})
+app.addEventListener('dragover',e=>{e.preventDefault();const tile=e.target.closest('.tile,.dropzone');if(tile)tile.classList.add('drag')})
+app.addEventListener('dragleave',e=>e.target.closest('.drag')?.classList.remove('drag'))
+app.addEventListener('drop',e=>{
+ e.preventDefault()
+ let b=e.target.closest('[data-device]')
+ if(b&& +b.dataset.device>=4){return choose(+b.dataset.device)}
+ if(b)choose(+b.dataset.device)
+ addFile(e.dataTransfer.files[0])
+})
+if(['#pair','#code'].includes(location.hash)){state.dialog='add';state.manual=location.hash==='#code'}
+render()
+</script>
+</html>

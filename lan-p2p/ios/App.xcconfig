@@ -1,0 +1,23 @@
+LAN_BASE_BUNDLE_ID = dev.lanp2p.ios
+LAN_APP_GROUP = group.$(LAN_BASE_BUNDLE_ID)
+LAN_ENTITLEMENTS = LanP2P.entitlements
+CODE_SIGN_ENTITLEMENTS = $(LAN_ENTITLEMENTS)
+PRODUCT_BUNDLE_IDENTIFIER = $(LAN_BASE_BUNDLE_ID)
+PRODUCT_NAME = LanP2P
+CURRENT_PROJECT_VERSION = 12
+MARKETING_VERSION = 0.9.3
+SWIFT_VERSION = 5.0
+IPHONEOS_DEPLOYMENT_TARGET = 16.0
+SUPPORTED_PLATFORMS = iphoneos iphonesimulator
+TARGETED_DEVICE_FAMILY = 1,2
+ARCHS = arm64
+SUPPORTS_MACCATALYST = NO
+CODE_SIGN_STYLE = Automatic
+INFOPLIST_FILE = Info.plist
+GENERATE_INFOPLIST_FILE = NO
+CLANG_ENABLE_MODULES = YES
+SWIFT_OBJC_BRIDGING_HEADER = Sources/LPBridge.h
+LD_RUNPATH_SEARCH_PATHS = $(inherited) @executable_path/Frameworks
+RUST_TARGET[sdk=iphoneos*] = aarch64-apple-ios
+RUST_TARGET[sdk=iphonesimulator*] = aarch64-apple-ios-sim
+OTHER_LDFLAGS = $(inherited) "$(SRCROOT)/../target/$(RUST_TARGET)/release/liblanp2p_ios.a" -framework Security -framework SystemConfiguration

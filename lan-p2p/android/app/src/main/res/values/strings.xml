@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">局域互传</string>
+    <string name="file_access_failed">文件不可读或授权已失效，请重新选择。</string>
+</resources>

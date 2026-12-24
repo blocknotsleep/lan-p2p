@@ -1,0 +1,10 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="dev.lanp2p.sharefixture">
+    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35" />
+    <application android:label="Share fixture" android:allowBackup="false"
+        android:theme="@android:style/Theme.Material.Light">
+        <activity android:name=".Source" android:exported="true" />
+        <provider android:name=".Source$Files" android:authorities="dev.lanp2p.sharefixture"
+            android:exported="false" android:grantUriPermissions="true" />
+    </application>
+</manifest>

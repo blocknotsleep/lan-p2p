@@ -1,0 +1,5 @@
+.build/
+**/xcuserdata/
+**/xcshareddata/swiftpm/
+*.xcuserstate
+.DS_Store

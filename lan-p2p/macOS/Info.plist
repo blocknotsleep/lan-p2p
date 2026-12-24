@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+    <key>CFBundlePackageType</key><string>APPL</string>
+    <key>CFBundleIdentifier</key><string>dev.lanp2p.mac</string>
+    <key>CFBundleName</key><string>局域互传</string>
+    <key>CFBundleDisplayName</key><string>局域互传</string>
+    <key>CFBundleExecutable</key><string>LanP2P</string>
+    <key>CFBundleIconFile</key><string>AppIcon</string>
+    <key>CFBundleVersion</key><string>9</string>
+    <key>CFBundleShortVersionString</key><string>0.9.0</string>
+    <key>CFBundleDevelopmentRegion</key><string>zh_CN</string>
+    <key>LSMinimumSystemVersion</key><string>13.0</string>
+    <key>NSHighResolutionCapable</key><true/>
+    <key>NSPrincipalClass</key><string>NSApplication</string>
+    <key>NSLocalNetworkUsageDescription</key><string>让已配对手机在地址变化后找到此 Mac 并加密传输文件。</string>
+    <key>NSBonjourServices</key><array><string>_lanp2p._tcp</string></array>
+    <key>NSDownloadsFolderUsageDescription</key><string>在下载目录下按日期保存收到的文件。</string>
+</dict></plist>
