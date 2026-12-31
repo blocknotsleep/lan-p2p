@@ -27,6 +27,7 @@ final class TransferNotices {
     private static final int FLAGS = PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT;
     private final Context app;
     private final NotificationManager manager;
+    private final java.util.Map<String, long[]> recentDone = new java.util.HashMap<>();
 
     TransferNotices(Context app) {
         this.app = app;
@@ -70,7 +71,7 @@ final class TransferNotices {
     private Notification.Builder base(String channel, String title, String message) {
         return new Notification.Builder(app, channel).setContentTitle(title).setContentText(message)
                 .setSmallIcon(R.drawable.notification).setVisibility(Notification.VISIBILITY_PRIVATE)
-                .setColor(0xff08765d).setContentIntent(openList()).setOnlyAlertOnce(true);
+                .setColor(0xff007aff).setContentIntent(openList()).setOnlyAlertOnce(true);
     }
 
     Notification listener() {
@@ -125,13 +126,20 @@ final class TransferNotices {
 
     void finished(TransferCenter.Task task, Transfers.Published file, String title, String detail) {
         clear(task.id);
-        Notification.Builder builder = base(DONE, title, detail)
-                .setStyle(new Notification.BigTextStyle().bigText(detail)).setAutoCancel(true);
+        long now = android.os.SystemClock.elapsedRealtime();
+        String key = (file != null ? "in:" : "out:") + task.peer;
+        long[] prev = recentDone.get(key);
+        int count = (prev != null && now - prev[1] < 5000L) ? (int) prev[0] + 1 : 1;
+        recentDone.put(key, new long[]{count, now});
+        String finalTitle = count == 1 ? title : (file != null ? "已收到 " + task.peer + " 的 " + count + " 个文件" : "已发送 " + count + " 个文件给 " + task.peer);
+        String finalDetail = count == 1 ? detail : task.name + " 等";
+        Notification.Builder builder = base(DONE, finalTitle, finalDetail)
+                .setStyle(new Notification.BigTextStyle().bigText(finalDetail)).setAutoCancel(true);
         if (file != null) {
             Intent view = new Intent(app, DownloadLocation.class)
                     .setDataAndType(file.uri(), Transfers.mime(new java.io.File(file.name())));
             builder.setContentIntent(PendingIntent.getActivity(app, 0, view, FLAGS));
         }
-        post(UUID.randomUUID().toString(), builder.build());
+        post("done-" + key, builder.build());
     }
 }

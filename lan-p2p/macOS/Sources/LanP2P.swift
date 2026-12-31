@@ -2,24 +2,26 @@ import SwiftUI
 import AppKit
 import Carbon
 
-/// Own the receiver at application scope. Closing the last window must not stop it.
+/// Pure menu-bar accessory delegate: zero standalone desktop window, zero Dock icon.
 @MainActor
 final class Delegate: NSObject, ObservableObject, NSApplicationDelegate {
     let hub = Hub()
     private var alerts: Notifications?
+    private var statusBar: StatusBarController?
     private var launchHidden = false
 
     private func isLoginEvent() -> Bool {
         guard let event = NSAppleEventManager.shared().currentAppleEvent,
               event.eventID == AEEventID(kAEOpenApplication) else { return false }
-        return event.paramDescriptor(forKeyword:AEKeyword(keyAEPropData))?.enumCodeValue ==
+        return event.paramDescriptor(forKeyword: AEKeyword(keyAEPropData))?.enumCodeValue ==
             OSType(keyAELaunchedAsLogInItem) ||
-            event.paramDescriptor(forKeyword:AEKeyword(keyAELaunchedAsLogInItem)) != nil
+            event.paramDescriptor(forKeyword: AEKeyword(keyAELaunchedAsLogInItem)) != nil
     }
 
     func applicationWillFinishLaunching(_ notification: Notification) {
         signal(SIGPIPE, SIG_IGN)
         launchHidden = isLoginEvent()
+        NSApp.setActivationPolicy(.accessory)
         if Bundle.main.bundleIdentifier == "dev.lanp2p.mac" {
             alerts = Notifications(hub: hub)
         } else {
@@ -29,15 +31,60 @@ final class Delegate: NSObject, ObservableObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         hub.start()
+        let bar = StatusBarController(hub: hub)
+        alerts?.isPopoverOpen = { [weak bar] in bar?.isShown ?? false }
+        statusBar = bar
+        hub.reopen = { [weak bar] in bar?.show() }
+        NSApp.servicesProvider = self
+        NSUpdateDynamicServices()
+
         launchHidden = launchHidden || isLoginEvent()
         alerts?.setup(ask: !launchHidden)
-        if launchHidden {
-            DispatchQueue.main.async {
-                NSApp.windows.first { $0.identifier?.rawValue == "main" || $0.title == "局域互传" }?.close()
+        if !launchHidden {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak bar] in
+                bar?.show()
             }
-        } else {
-            NSApp.activate(ignoringOtherApps:true)
         }
+    }
+
+    @objc func sendFilesFromService(
+        _ pboard: NSPasteboard,
+        userData: String?,
+        error: AutoreleasingUnsafeMutablePointer<NSString?>
+    ) {
+        var urls = (pboard.readObjects(
+            forClasses: [NSURL.self],
+            options: [.urlReadingFileURLsOnly: true]
+        ) as? [URL]) ?? []
+        if urls.isEmpty,
+           let paths = pboard.propertyList(forType: NSPasteboard.PasteboardType("NSFilenamesPboardType")) as? [String] {
+            urls = paths.map { URL(fileURLWithPath: $0) }
+        }
+        guard !urls.isEmpty else {
+            error.pointee = "未找到可发送的本地文件" as NSString
+            return
+        }
+        hub.stageExternalFiles(urls, sourceLabel: "来自访达")
+        statusBar?.show()
+    }
+
+    func application(_ sender: NSApplication, open urls: [URL]) {
+        var fileURLs: [URL] = []
+        for url in urls {
+            if url.scheme == "lanp2p-local", url.host == "share" {
+                let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+                for item in items where item.name == "p" {
+                    if let path = item.value, path.hasPrefix("/") {
+                        fileURLs.append(URL(fileURLWithPath: path))
+                    }
+                }
+            } else if url.isFileURL {
+                fileURLs.append(url)
+            }
+        }
+        guard !fileURLs.isEmpty else { return }
+        hub.stageExternalFiles(fileURLs, sourceLabel: "来自访达")
+        statusBar?.show()
     }
 
     func applicationDidBecomeActive(_ notification: Notification) {
@@ -47,72 +94,12 @@ final class Delegate: NSObject, ObservableObject, NSApplicationDelegate {
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
-        if !hasVisibleWindows, let reopen = hub.reopen {
-            reopen()
-            return false
-        }
-        return true
+        statusBar?.show()
+        return false
     }
 
     func applicationWillTerminate(_ notification: Notification) {
         hub.finish()
-    }
-}
-
-private struct MainWindow: View {
-    @ObservedObject var hub: Hub
-    @Environment(\.openWindow) private var openWindow
-
-    var body: some View {
-        Dashboard(hub:hub)
-            .onAppear {
-                let open = openWindow
-                hub.reopen = {
-                    open(id:"main")
-                    NSApp.activate(ignoringOtherApps:true)
-                }
-            }
-            .onDisappear {
-                // Pairing QR must not remain valid in an invisible view.
-                if hub.showPair { hub.dismiss() }
-                hub.panel = nil
-                hub.showingTransfers = false
-            }
-    }
-}
-
-private struct TrayIcon: View {
-    @ObservedObject var hub: Hub
-
-    var body: some View {
-        HStack(spacing:3) {
-            Image(systemName:hub.requests.isEmpty ? "arrow.left.arrow.right" : "arrow.down.circle.fill")
-            if hub.transferCount > 0 { Text("\(hub.transferCount)").monospacedDigit() }
-        }.accessibilityLabel("局域互传，\(hub.transferCount) 项传输")
-    }
-}
-
-private struct TransferCommands: Commands {
-    @ObservedObject var hub: Hub
-    @Environment(\.openWindow) private var openWindow
-
-    var body: some Commands {
-        CommandGroup(replacing:.newItem) {
-            Button("打开主窗口") { openWindow(id:"main") }.keyboardShortcut("0")
-        }
-        CommandMenu("传输") {
-            Button("传输列表") {
-                openWindow(id:"main")
-                hub.showingTransfers = true
-            }.keyboardShortcut("t")
-            Button("添加设备…") {
-                openWindow(id:"main")
-                hub.add()
-            }.keyboardShortcut("n").disabled(!hub.listening || hub.presenting)
-            Button("打开今日接收文件夹") { hub.openInbox() }.keyboardShortcut("j")
-            Divider()
-            Button("刷新设备与网络") { hub.refresh() }.keyboardShortcut("r").disabled(hub.presenting)
-        }
     }
 }
 
@@ -121,19 +108,8 @@ struct LanP2P: App {
     @NSApplicationDelegateAdaptor(Delegate.self) private var delegate
 
     var body: some Scene {
-        Window("局域互传",id:"main") {
-            MainWindow(hub:delegate.hub)
+        Settings {
+            EmptyView()
         }
-        .windowStyle(.hiddenTitleBar)
-        .defaultSize(width:812,height:636)
-        .windowResizability(.contentMinSize)
-        .commands { TransferCommands(hub:delegate.hub) }
-
-        MenuBarExtra {
-            TransferTray(hub:delegate.hub)
-        } label: {
-            TrayIcon(hub:delegate.hub)
-        }
-        .menuBarExtraStyle(.window)
     }
 }

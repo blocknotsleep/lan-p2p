@@ -59,14 +59,44 @@ enum InboxNotifications {
         post(pending.id, content)
     }
 
+    private struct SavedBatch {
+        var count: Int
+        var lastName: String
+        var task: Task<Void, Never>?
+    }
+    @MainActor private static var pendingSaved: [String: SavedBatch] = [:]
+
+    @MainActor
     static func completed(_ filename: String, from sender: String) {
-        let content = UNMutableNotificationContent()
-        content.title = "已收到 \(sender) 的文件"
-        content.body = "\(filename) · 点此查看保存位置"
-        content.categoryIdentifier = saved
-        content.userInfo = ["filename": filename]
-        content.sound = .default
-        post(UUID().uuidString, content)
+        var batch = pendingSaved[sender] ?? SavedBatch(count: 0, lastName: filename, task: nil)
+        batch.task?.cancel()
+        batch.count += 1
+        batch.lastName = filename
+        batch.task = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 800_000_000)
+            guard !Task.isCancelled else { return }
+            var waited = 0
+            while waited < 30, Hub.shared.running.contains(where: { $0.receiving }) {
+                try? await Task.sleep(nanoseconds: 400_000_000)
+                guard !Task.isCancelled else { return }
+                waited += 1
+            }
+            guard !Task.isCancelled, let ready = pendingSaved.removeValue(forKey: sender) else { return }
+            let content = UNMutableNotificationContent()
+            content.sound = .default
+            content.categoryIdentifier = saved
+            if ready.count == 1 {
+                content.title = "已收到 \(sender) 的文件"
+                content.body = "\(ready.lastName) · 点此查看保存位置"
+            } else {
+                content.title = "已收到 \(sender) 的 \(ready.count) 个文件"
+                content.body = "\(ready.lastName) 等 · 点此查看保存位置"
+            }
+            content.userInfo = ["filename": ready.lastName]
+            let req = UNNotificationRequest(identifier: "lanp2p.saved.\(sender)", content: content, trigger: nil)
+            _ = try? await UNUserNotificationCenter.current().add(req)
+        }
+        pendingSaved[sender] = batch
     }
 
     private static func post(_ identifier: String, _ content: UNMutableNotificationContent) {
@@ -98,7 +128,10 @@ final class NotificationDelegate: NSObject, UIApplicationDelegate, UNUserNotific
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
         willPresent notification: UNNotification,
         withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
-        completionHandler([.banner, .list, .sound])
+        Task { @MainActor in
+            let active = UIApplication.shared.applicationState == .active
+            completionHandler(active ? [] : [.banner, .list, .sound])
+        }
     }
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,

@@ -7,13 +7,45 @@
     <key>CFBundleDisplayName</key><string>局域互传</string>
     <key>CFBundleExecutable</key><string>LanP2P</string>
     <key>CFBundleIconFile</key><string>AppIcon</string>
-    <key>CFBundleVersion</key><string>9</string>
-    <key>CFBundleShortVersionString</key><string>0.9.0</string>
+    <key>CFBundleVersion</key><string>10</string>
+    <key>CFBundleShortVersionString</key><string>0.10.0</string>
     <key>CFBundleDevelopmentRegion</key><string>zh_CN</string>
     <key>LSMinimumSystemVersion</key><string>13.0</string>
+    <key>LSUIElement</key><true/>
     <key>NSHighResolutionCapable</key><true/>
     <key>NSPrincipalClass</key><string>NSApplication</string>
     <key>NSLocalNetworkUsageDescription</key><string>让已配对手机在地址变化后找到此 Mac 并加密传输文件。</string>
     <key>NSBonjourServices</key><array><string>_lanp2p._tcp</string></array>
     <key>NSDownloadsFolderUsageDescription</key><string>在下载目录下按日期保存收到的文件。</string>
+    <key>CFBundleURLTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleURLName</key><string>dev.lanp2p.mac.share-handoff</string>
+            <key>CFBundleURLSchemes</key>
+            <array><string>lanp2p-local</string></array>
+        </dict>
+    </array>
+    <key>NSServices</key>
+    <array>
+        <dict>
+            <key>NSMenuItem</key>
+            <dict>
+                <key>default</key>
+                <string>用局域互传发送</string>
+            </dict>
+            <key>NSMessage</key>
+            <string>sendFilesFromService</string>
+            <key>NSPortName</key>
+            <string>LanP2P</string>
+            <key>NSSendTypes</key>
+            <array>
+                <string>public.file-url</string>
+                <string>NSFilenamesPboardType</string>
+            </array>
+            <key>NSSendFileTypes</key>
+            <array>
+                <string>public.item</string>
+            </array>
+        </dict>
+    </array>
 </dict></plist>

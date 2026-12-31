@@ -1,0 +1,908 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light" data-os="ios">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>局域互传 · v7 快捷分享 Push 交互原型</title>
+<style>
+*,*::before,*::after{box-sizing:border-box}
+:root{
+  --stage-bg:#ECEEF2;
+  --nav-bg:rgba(255,255,255,.84);
+  --nav-border:rgba(0,0,0,.07);
+  --stage-ink:#1D1D1F;
+  --stage-dim:#6E6E73;
+
+  --surface:#FFFFFF;
+  --surface-2:#F2F2F7;
+  --surface-3:#E5E5EA;
+  --sheet-bg:#FFFFFF;
+  --hairline:rgba(0,0,0,.08);
+  --hairline-2:rgba(0,0,0,.14);
+  --ink:#1D1D1F;
+  --ink-2:#3A3A3C;
+  --dim:#86868B;
+  --dim-2:#AEAEB2;
+
+  --accent:#007AFF;
+  --accent-hover:#0066D6;
+  --accent-soft:rgba(0,122,255,.11);
+  --accent-border:rgba(0,122,255,.26);
+  --online:#34C759;
+  --online-soft:rgba(52,199,89,.14);
+  --danger:#FF3B30;
+  --danger-soft:rgba(255,59,48,.10);
+
+  --seg-bg:rgba(118,118,128,.12);
+  --seg-active:#FFFFFF;
+  --seg-shadow:0 1px 3px rgba(0,0,0,.10),0 0 0 .5px rgba(0,0,0,.04);
+  --card-shadow:0 1px 2px rgba(0,0,0,.04),0 0 0 .5px rgba(0,0,0,.06);
+  --phone-frame:0 0 0 1px rgba(0,0,0,.14),0 26px 60px -16px rgba(0,0,0,.24);
+  --scrim:rgba(0,0,0,.40);
+  --app-bg:#EDEDED;
+  --bubble-me:#95EC69;
+  --bubble-other:#FFFFFF;
+  --toggle-off:#E9E9EB;
+}
+
+html[data-theme="dark"]{
+  --stage-bg:#0B0C0F;
+  --nav-bg:rgba(22,22,26,.84);
+  --nav-border:rgba(255,255,255,.08);
+  --stage-ink:#F5F5F7;
+  --stage-dim:#98989D;
+
+  --surface:#1C1C1E;
+  --surface-2:#2C2C2E;
+  --surface-3:#3A3A3C;
+  --sheet-bg:#1E1E22;
+  --hairline:rgba(255,255,255,.10);
+  --hairline-2:rgba(255,255,255,.18);
+  --ink:#F5F5F7;
+  --ink-2:#D1D1D6;
+  --dim:#8E8E93;
+  --dim-2:#636366;
+
+  --accent:#0A84FF;
+  --accent-hover:#3399FF;
+  --accent-soft:rgba(10,132,255,.20);
+  --accent-border:rgba(10,132,255,.36);
+  --online:#30D158;
+  --online-soft:rgba(48,209,88,.18);
+  --danger:#FF453A;
+  --danger-soft:rgba(255,69,58,.18);
+
+  --seg-bg:rgba(118,118,128,.24);
+  --seg-active:#3A3A3E;
+  --seg-shadow:0 1px 3px rgba(0,0,0,.35),inset 0 .5px 0 rgba(255,255,255,.10);
+  --card-shadow:inset 0 .5px 0 rgba(255,255,255,.08),0 2px 8px rgba(0,0,0,.22);
+  --phone-frame:0 0 0 1px rgba(255,255,255,.12),0 28px 66px -16px rgba(0,0,0,.74);
+  --scrim:rgba(0,0,0,.62);
+  --app-bg:#121214;
+  --bubble-me:#2A6B38;
+  --bubble-other:#242426;
+  --toggle-off:#39393D;
+}
+
+body{
+  margin:0;min-height:100vh;
+  font:13.5px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text","SF Pro Display","PingFang SC",sans-serif;
+  color:var(--stage-ink);background:var(--stage-bg);
+  -webkit-font-smoothing:antialiased;
+}
+button,input{font:inherit;color:inherit}
+button{
+  appearance:none;border:0;background:none;padding:0;cursor:pointer;
+  display:inline-flex;align-items:center;justify-content:center;gap:5px;
+  border-radius:8px;font-weight:500;white-space:nowrap;
+  transition:background .14s ease,color .14s ease,transform .1s ease,opacity .14s ease;
+}
+button:active{transform:scale(.97)}
+button:disabled{opacity:.42;cursor:not-allowed;transform:none}
+h1,h2,h3,p{margin:0}
+svg{display:block;flex-shrink:0}
+.ic{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.85;stroke-linecap:round;stroke-linejoin:round}
+.ic-sm{width:13px;height:13px}
+.mono{font-family:ui-monospace,"SF Mono",Menlo,monospace;font-variant-numeric:tabular-nums}
+.num{font-variant-numeric:tabular-nums}
+
+/* Top Nav */
+.top-nav{
+  position:sticky;top:0;z-index:40;
+  display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;
+  min-height:58px;padding:8px clamp(14px,2.5vw,28px);
+  background:var(--nav-bg);
+  backdrop-filter:blur(24px) saturate(180%);-webkit-backdrop-filter:blur(24px) saturate(180%);
+  border-bottom:1px solid var(--nav-border);
+}
+.brand{display:flex;align-items:center;gap:9px}
+.brand-badge{
+  width:28px;height:28px;border-radius:8px;
+  background:linear-gradient(145deg,#1B90FF 0%,#0062E3 100%);
+  color:#fff;display:grid;place-items:center;
+  box-shadow:0 2px 6px rgba(0,122,255,.32);
+}
+.brand-title{font-size:14.5px;font-weight:650;letter-spacing:-.01em}
+.brand-sub{font-size:11.5px;color:var(--stage-dim)}
+
+.seg{
+  display:inline-flex;align-items:center;padding:3px;border-radius:10px;
+  background:var(--seg-bg);gap:2px;
+}
+.seg button{
+  height:28px;padding:0 11px;font-size:12.5px;color:var(--stage-dim);
+  border-radius:7px;font-weight:500;
+}
+.seg button.active{
+  background:var(--seg-active);color:var(--ink);font-weight:600;
+  box-shadow:var(--seg-shadow);
+}
+.nav-right{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+
+/* Stage */
+.wrap{max-width:1160px;margin:0 auto;padding:22px clamp(14px,2.5vw,28px) 48px}
+.head{
+  display:flex;align-items:flex-end;justify-content:space-between;gap:14px;flex-wrap:wrap;
+  margin-bottom:20px;
+}
+.head h1{font-size:20px;font-weight:700;letter-spacing:-.02em}
+.head p{font-size:13px;color:var(--stage-dim);margin-top:4px;max-width:680px}
+.btn{
+  height:32px;padding:0 12px;font-size:12.5px;font-weight:550;
+  background:var(--surface);color:var(--ink);border-radius:8px;
+  box-shadow:var(--card-shadow);
+}
+.btn:hover{background:var(--surface-2)}
+
+.stage{
+  display:grid;grid-template-columns:390px minmax(0,1fr);
+  gap:28px;align-items:start;
+}
+@media (max-width:920px){
+  .stage{grid-template-columns:1fr;justify-items:center}
+}
+
+.col-label{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  font-size:11.5px;font-weight:600;color:var(--stage-dim);margin-bottom:10px;padding:0 2px;
+}
+
+/* Live Phone */
+.phone{
+  width:390px;max-width:100%;height:700px;
+  border-radius:42px;overflow:hidden;position:relative;
+  background:var(--app-bg);color:var(--ink);
+  box-shadow:var(--phone-frame);
+  border:6px solid #1C1C1E;
+  display:flex;flex-direction:column;
+}
+html[data-os="android"] .phone{border-radius:30px;border-width:5px}
+
+.status-bar{
+  height:36px;padding:0 22px;display:flex;align-items:center;justify-content:space-between;
+  font-size:12.5px;font-weight:650;position:relative;z-index:2;
+}
+.island{
+  width:92px;height:22px;border-radius:999px;background:#000;
+  position:absolute;left:50%;transform:translateX(-50%);top:7px;
+}
+html[data-os="android"] .island{width:14px;height:14px;top:11px;border-radius:50%}
+
+/* Simulated WeChat/Photos Backdrop */
+.bg-app{flex:1;padding:10px 14px;display:flex;flex-direction:column;gap:12px;opacity:.92}
+.bg-nav{display:flex;align-items:center;justify-content:space-between;padding:4px 2px 10px;border-bottom:1px solid var(--hairline);font-weight:650;font-size:15px}
+.chat-row{display:flex;align-items:flex-start;gap:8px}
+.chat-row.me{flex-direction:row-reverse}
+.avatar{width:34px;height:34px;border-radius:7px;background:var(--surface-3);flex-shrink:0}
+.bubble{
+  padding:8px 11px;border-radius:10px;font-size:12.5px;max-width:220px;line-height:1.4;
+  background:var(--bubble-other);box-shadow:0 1px 1px rgba(0,0,0,.04);color:var(--ink);
+}
+.chat-row.me .bubble{background:var(--bubble-me)}
+.mock-img-card{
+  width:190px;padding:10px;border-radius:11px;background:var(--surface);box-shadow:var(--card-shadow);
+  display:flex;align-items:center;gap:9px;
+}
+.mock-thumb{width:40px;height:40px;border-radius:8px;background:linear-gradient(135deg,#3A7BD5,#00D2FF);flex-shrink:0}
+
+/* Sheet Overlay */
+.scrim{
+  position:absolute;inset:0;z-index:10;
+  background:var(--scrim);backdrop-filter:blur(2px);-webkit-backdrop-filter:blur(2px);
+  display:flex;align-items:flex-end;
+}
+.sheet{
+  width:100%;background:var(--sheet-bg);color:var(--ink);
+  border-radius:24px 24px 0 0;overflow:hidden;
+  box-shadow:0 -12px 36px rgba(0,0,0,.22);
+  padding-bottom:18px;
+}
+.grabber{
+  width:34px;height:4px;border-radius:999px;background:var(--dim-2);opacity:.5;
+  margin:9px auto 4px;
+}
+
+/* Push Carousel inside Sheet */
+.viewport{
+  width:100%;overflow:hidden;position:relative;
+}
+.track{
+  display:flex;width:300%;
+  transition:transform .32s cubic-bezier(.22,.9,.32,1);
+}
+.track.step-1{transform:translateX(0%)}
+.track.step-2{transform:translateX(-33.3333%)}
+.track.step-3{transform:translateX(-66.6666%)}
+.pane{width:33.3333%;flex-shrink:0;padding:8px 18px 4px;display:flex;flex-direction:column;gap:13px}
+
+/* Sheet Header */
+.sh-head{display:flex;align-items:center;gap:11px}
+.sh-file-ic{
+  width:46px;height:46px;border-radius:13px;
+  background:var(--accent-soft);color:var(--accent);
+  display:grid;place-items:center;flex-shrink:0;
+}
+.sh-title{font-size:15.5px;font-weight:680;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sh-sub{font-size:12px;color:var(--dim);margin-top:2px}
+.sh-close{
+  width:28px;height:28px;border-radius:50%;background:var(--surface-2);color:var(--dim);flex-shrink:0;
+}
+.sh-close:hover{background:var(--surface-3);color:var(--ink)}
+
+/* Device Strip (Page 1) */
+.dev-strip-label{display:flex;align-items:center;justify-content:space-between;font-size:11.5px;color:var(--dim);padding:0 2px}
+.dev-strip{display:flex;gap:10px;overflow-x:auto;padding:2px 0 4px;scrollbar-width:none}
+.dev-strip::-webkit-scrollbar{display:none}
+.dev-tile{
+  width:92px;flex-shrink:0;padding:6px 4px;border-radius:14px;
+  display:flex;flex-direction:column;align-items:center;gap:7px;
+  transition:background .14s ease,transform .12s ease;
+}
+.dev-tile:hover{background:var(--surface-2)}
+.dev-avatar{
+  width:58px;height:58px;border-radius:17px;
+  background:var(--surface-2);color:var(--accent);
+  border:1px solid var(--hairline);
+  display:grid;place-items:center;position:relative;
+}
+.dev-dot{
+  position:absolute;right:-2px;bottom:-2px;width:11px;height:11px;border-radius:50%;
+  background:var(--online);border:2px solid var(--sheet-bg);
+}
+.dev-name{
+  font-size:11.5px;font-weight:560;line-height:1.3;text-align:center;color:var(--ink);
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
+}
+
+/* Push Header (Page 2) */
+.push-nav{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  padding-bottom:10px;border-bottom:1px solid var(--hairline);
+}
+.back-btn{
+  height:28px;padding:0 6px 0 2px;font-size:13px;font-weight:550;color:var(--accent);gap:2px;
+}
+.push-title{font-size:14.5px;font-weight:660;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+.file-pill{
+  display:flex;align-items:center;gap:9px;padding:8px 10px;border-radius:11px;
+  background:var(--surface-2);
+}
+.file-pill-ic{
+  width:28px;height:28px;border-radius:8px;background:var(--accent-soft);color:var(--accent);
+  display:grid;place-items:center;flex-shrink:0;
+}
+
+/* Optional Toggle Card */
+.opt-group{
+  background:var(--surface-2);border-radius:13px;overflow:hidden;
+  border:1px solid var(--hairline);
+}
+.opt-row + .opt-row{border-top:1px solid var(--hairline)}
+.opt-head{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+  padding:11px 12px;cursor:pointer;
+}
+.opt-label{font-size:13.5px;font-weight:560;color:var(--ink)}
+.opt-desc{font-size:11px;color:var(--dim);margin-top:1px}
+
+/* iOS-style Switch */
+.sw{
+  width:42px;height:25px;border-radius:999px;background:var(--toggle-off);
+  position:relative;flex-shrink:0;transition:background .18s ease;padding:0;
+}
+.sw::after{
+  content:"";width:21px;height:21px;border-radius:50%;background:#fff;
+  position:absolute;top:2px;left:2px;box-shadow:0 1px 3px rgba(0,0,0,.22);
+  transition:transform .18s cubic-bezier(.2,.9,.3,1);
+}
+.sw.on{background:var(--accent)}
+.sw.on::after{transform:translateX(17px)}
+
+.opt-body{
+  padding:0 12px 11px;display:flex;flex-direction:column;gap:6px;
+}
+.inp-wrap{
+  display:flex;align-items:center;height:36px;border-radius:9px;overflow:hidden;
+  background:var(--sheet-bg);border:1px solid var(--hairline-2);
+}
+.inp-wrap:focus-within{border-color:var(--accent);box-shadow:0 0 0 2.5px var(--accent-soft)}
+.inp-wrap.err{border-color:var(--danger);box-shadow:0 0 0 2.5px var(--danger-soft)}
+.inp-wrap input{
+  flex:1;min-width:0;height:100%;border:0;outline:0;background:transparent;
+  padding:0 10px;font-size:13px;color:var(--ink);
+}
+.ext-pill{
+  height:100%;padding:0 10px;display:inline-flex;align-items:center;
+  background:var(--surface-2);border-left:1px solid var(--hairline);
+  font-size:11.5px;font-weight:600;color:var(--dim);
+}
+.preview-line{font-size:11px;color:var(--dim);line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.preview-line strong{color:var(--ink);font-weight:600}
+.err-line{font-size:11px;color:var(--danger);font-weight:550}
+
+.primary-btn{
+  width:100%;height:44px;border-radius:12px;background:var(--accent);color:#fff;
+  font-size:14.5px;font-weight:620;box-shadow:0 2px 8px rgba(0,122,255,.28);
+}
+.primary-btn:hover{background:var(--accent-hover)}
+.ghost-btn{
+  width:100%;height:38px;border-radius:11px;background:var(--surface-2);color:var(--ink);
+  font-size:13px;font-weight:550;
+}
+
+/* Page 3 Progress */
+.prog-track{height:6px;border-radius:999px;background:var(--surface-2);overflow:hidden}
+.prog-fill{height:100%;border-radius:999px;background:var(--accent);transition:width .16s linear}
+.done-badge{
+  display:flex;align-items:center;justify-content:center;gap:8px;
+  padding:14px;border-radius:13px;background:var(--online-soft);color:var(--online);
+  font-size:15px;font-weight:650;
+}
+
+/* Right Storyboard */
+.board{display:flex;flex-direction:column;gap:14px}
+.board-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+@media (max-width:1060px){.board-grid{grid-template-columns:1fr}}
+.step-card{
+  background:var(--surface);border-radius:16px;padding:13px;
+  box-shadow:var(--card-shadow);display:flex;flex-direction:column;gap:10px;
+  border:1.5px solid transparent;cursor:pointer;transition:border-color .15s ease;
+}
+.step-card.active{border-color:var(--accent)}
+.step-num{
+  display:inline-flex;align-items:center;gap:6px;font-size:11.5px;font-weight:700;color:var(--accent);
+}
+.step-card h3{font-size:13.5px;font-weight:680;color:var(--ink)}
+.step-card p{font-size:12px;color:var(--stage-dim);line-height:1.45}
+
+.mini-sheet{
+  background:var(--surface-2);border-radius:12px;padding:9px;
+  border:1px solid var(--hairline);display:flex;flex-direction:column;gap:7px;
+  font-size:10.5px;color:var(--ink);
+}
+.mini-row{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.mini-bar{height:20px;border-radius:6px;background:var(--sheet-bg);border:1px solid var(--hairline);padding:0 7px;display:flex;align-items:center;color:var(--dim)}
+.mini-devs{display:flex;gap:6px}
+.mini-dev{flex:1;height:36px;border-radius:8px;background:var(--sheet-bg);border:1px solid var(--hairline);display:grid;place-items:center;color:var(--accent)}
+.mini-sw{width:24px;height:14px;border-radius:999px;background:var(--toggle-off);position:relative;flex-shrink:0}
+.mini-sw.on{background:var(--accent)}
+.mini-sw::after{content:"";width:10px;height:10px;border-radius:50%;background:#fff;position:absolute;top:2px;left:2px}
+.mini-sw.on::after{left:12px}
+.mini-btn{height:22px;border-radius:6px;background:var(--accent);color:#fff;display:grid;place-items:center;font-weight:600}
+
+.note-box{
+  background:var(--surface);border-radius:14px;padding:13px 15px;
+  box-shadow:var(--card-shadow);font-size:12.5px;color:var(--stage-dim);line-height:1.6;
+}
+.note-box strong{color:var(--ink)}
+</style>
+</head>
+<body>
+
+<header class="top-nav">
+  <div class="brand">
+    <div class="brand-badge">
+      <svg class="ic" viewBox="0 0 24 24" stroke-width="2.2">
+        <path d="M7 10l-4 4 4 4"/><path d="M3 14h14"/>
+        <path d="M17 6l4 4-4 4"/><path d="M21 10H7"/>
+      </svg>
+    </div>
+    <div>
+      <div class="brand-title">局域互传 · v7 快捷分享 Push 交互原型</div>
+      <div class="brand-sub">先选设备 · Push 进入确认页 · 可选开关按需展开 · 无推荐词</div>
+    </div>
+  </div>
+
+  <div class="seg" aria-label="文件数量模式">
+    <button id="mode-multi" class="active" onclick="setMode('multi')">多文件分享（6 个）</button>
+    <button id="mode-single" onclick="setMode('single')">单文件分享（1 个）</button>
+  </div>
+
+  <div class="nav-right">
+    <div class="seg" aria-label="平台">
+      <button id="os-ios" class="active" onclick="setOS('ios')">iOS</button>
+      <button id="os-android" onclick="setOS('android')">Android</button>
+    </div>
+    <div class="seg" aria-label="主题">
+      <button id="theme-light" class="active" onclick="setTheme('light')">浅色</button>
+      <button id="theme-dark" onclick="setTheme('dark')">深色</button>
+    </div>
+    <button class="btn" onclick="resetFlow()">重置到第一步</button>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="head">
+    <div>
+      <h1>快捷上传弹窗：两步 Push 轻量流程</h1>
+      <p>第一步只保留<strong>极简文件摘要 + 横向设备条</strong>（零输入框，和 AirDrop 一样轻）；轻点设备后 <strong>Push 滑入确认页</strong>，两个开关<strong>默认全关</strong>，需要分组或改名时再点开，不需要的话直接点「立即发送」即可。</p>
+    </div>
+  </div>
+
+  <div class="stage">
+    <div>
+      <div class="col-label">
+        <span id="phone-label">iOS 分享弹窗 · 可直接点击体验</span>
+        <span class="mono" style="font-size:10.5px" id="step-indicator">步骤 1 / 3</span>
+      </div>
+
+      <div class="phone">
+        <div class="status-bar">
+          <span>11:36</span>
+          <div class="island"></div>
+          <span>5G 100%</span>
+        </div>
+
+        <div class="bg-app">
+          <div class="bg-nav"><span>‹ 返回</span><span>设计评审群 (8)</span><span>···</span></div>
+          <div class="chat-row">
+            <div class="avatar"></div>
+            <div class="bubble">刚拍完这组页面走查图，帮我传到书房 Mac 上归档一下。</div>
+          </div>
+          <div class="chat-row me">
+            <div class="avatar"></div>
+            <div class="mock-img-card">
+              <div class="mock-thumb"></div>
+              <div style="min-width:0">
+                <div style="font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" id="bg-file-label">6 个文件</div>
+                <div style="font-size:10.5px;color:var(--dim)" id="bg-file-size">48.6 MB</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="scrim">
+          <div class="sheet">
+            <div class="grabber"></div>
+            <div class="viewport">
+              <div class="track step-1" id="track">
+                <!-- Pane 1: Ultra-minimal Device Picker -->
+                <div class="pane" id="pane-1"></div>
+                <!-- Pane 2: Push Confirm + Optional Collapsed Switches -->
+                <div class="pane" id="pane-2"></div>
+                <!-- Pane 3: Unified Sending Progress / Done -->
+                <div class="pane" id="pane-3"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="board">
+      <div class="col-label">
+        <span>三步交互拆解（点击卡片可跳转对应步骤）</span>
+        <span>无推荐词 / sug 词</span>
+      </div>
+      <div class="board-grid" id="storyboard"></div>
+
+      <div class="note-box">
+        <strong>为什么这套比直接平铺输入框更舒服？</strong><br>
+        1. <strong>80% 日常快传零打扰</strong>：选设备页完全没有输入框，视觉高度缩减到最低；即便进了确认页，开关默认全关，顺手点「立即发送」就能发。<br>
+        2. <strong>20% 整理归档不手忙脚乱</strong>：传一堆截图/设计稿时，拨开「打包到分组文件夹」或「批量统一命名」，下方才平滑展开干净输入框和实时路径预览。<br>
+        3. <strong>两端体验完全一致</strong>：iOS Share Extension 和 Android SharePopup 都支持同一个平滑 <code>Push / Pop</code> 动画，且不自动塞任何推荐词/sug 词。
+      </div>
+    </div>
+  </div>
+</main>
+
+<script>
+const TODAY = '2026-12-29';
+
+const DEVICES = [
+  { id:'mac1', name:'书房 MacBook Pro', icon:'laptop' },
+  { id:'mac2', name:'公司 Mac mini', icon:'desktop' },
+  { id:'mac3', name:'客厅 iMac', icon:'desktop' }
+];
+
+const IC = {
+  laptop: '<svg class="ic" style="width:24px;height:24px" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M2 20h20"/></svg>',
+  desktop: '<svg class="ic" style="width:24px;height:24px" viewBox="0 0 24 24"><rect x="2.5" y="3.5" width="19" height="13" rx="2"/><path d="M8 20.5h8M12 16.5v4"/></svg>',
+  docs: '<svg class="ic" style="width:22px;height:22px" viewBox="0 0 24 24"><path d="M8 4h9a2 2 0 012 2v11"/><rect x="4" y="7" width="12" height="13" rx="2"/></svg>',
+  photo: '<svg class="ic" style="width:22px;height:22px" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="M21 15.5l-4.5-4.5-6.5 6.5"/></svg>',
+  close: '<svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg>',
+  back: '<svg class="ic" viewBox="0 0 24 24" stroke-width="2.2"><path d="M15 18l-6-6 6-6"/></svg>',
+  check: '<svg class="ic" viewBox="0 0 24 24" stroke-width="2.4"><path d="M5 12l5 5L20 7"/></svg>'
+};
+
+const state = {
+  mode: 'multi',        // 'multi' | 'single'
+  os: 'ios',
+  theme: 'light',
+  step: 1,              // 1 | 2 | 3
+  device: DEVICES[0],
+
+  // Optional switches (ALL OFF by default)
+  useFolder: false,
+  folderName: '',
+  useBatchRename: false,
+  batchPrefix: '',
+  useSingleRename: false,
+  singleBase: 'Screenshot_20261229_1132',
+  singleExt: '.png',
+
+  sendingPct: 0,
+  sentDone: false
+};
+let sendTimer = null;
+
+function esc(s){
+  return String(s ?? '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+}
+
+function validName(raw){
+  const s = raw.trim();
+  if (!s) return true;
+  if (s.length > 48 || s.startsWith('.') || s.endsWith('.') || s.includes('..')) return false;
+  return !/[\\/:*?"<>|]/.test(s);
+}
+
+function isFormValid(){
+  if (state.useFolder && !validName(state.folderName)) return false;
+  if (state.mode === 'multi' && state.useBatchRename && !validName(state.batchPrefix)) return false;
+  if (state.mode === 'single' && state.useSingleRename && !validName(state.singleBase)) return false;
+  return true;
+}
+
+function setMode(m){
+  state.mode = m;
+  document.getElementById('mode-multi').classList.toggle('active', m === 'multi');
+  document.getElementById('mode-single').classList.toggle('active', m === 'single');
+  resetFlow();
+}
+
+function setOS(os){
+  state.os = os;
+  document.documentElement.dataset.os = os;
+  document.getElementById('os-ios').classList.toggle('active', os === 'ios');
+  document.getElementById('os-android').classList.toggle('active', os === 'android');
+  render();
+}
+
+function setTheme(t){
+  state.theme = t;
+  document.documentElement.dataset.theme = t;
+  document.getElementById('theme-light').classList.toggle('active', t === 'light');
+  document.getElementById('theme-dark').classList.toggle('active', t === 'dark');
+}
+
+function goStep(n){
+  clearInterval(sendTimer);
+  state.step = n;
+  if (n < 3) { state.sendingPct = 0; state.sentDone = false; }
+  render();
+}
+
+function resetFlow(){
+  clearInterval(sendTimer);
+  state.step = 1;
+  state.useFolder = false;
+  state.folderName = '';
+  state.useBatchRename = false;
+  state.batchPrefix = '';
+  state.useSingleRename = false;
+  state.singleBase = 'Screenshot_20261229_1132';
+  state.sendingPct = 0;
+  state.sentDone = false;
+  render();
+}
+
+function pickDevice(id){
+  const dev = DEVICES.find(d => d.id === id);
+  if (dev) state.device = dev;
+  goStep(2);
+}
+
+function toggleSwitch(key){
+  state[key] = !state[key];
+  render();
+}
+
+function updateInput(key, val){
+  state[key] = val;
+  // Lightweight DOM update so typing never loses focus
+  const ok = isFormValid();
+  const btn = document.getElementById('send-now-btn');
+  if (btn) btn.disabled = !ok;
+  const err = document.getElementById('pane2-err');
+  if (err) err.style.display = ok ? 'none' : 'block';
+  const folderPrev = document.getElementById('folder-prev');
+  if (folderPrev && key === 'folderName') {
+    const f = val.trim();
+    folderPrev.innerHTML = f
+      ? `保存至：<strong>${TODAY} / ${esc(f)}/</strong>`
+      : `保存至：<strong>${TODAY}/</strong>（留空则直接放入今日目录）`;
+  }
+  const batchPrev = document.getElementById('batch-prev');
+  if (batchPrev && key === 'batchPrefix') {
+    const p = val.trim();
+    batchPrev.innerHTML = p
+      ? `命名预览：<strong>${esc(p)}_01.png</strong>、<strong>${esc(p)}_02.png</strong>…`
+      : `留空则保留各文件原始名称`;
+  }
+  const singlePrev = document.getElementById('single-prev');
+  if (singlePrev && key === 'singleBase') {
+    const b = val.trim() || 'Screenshot_20261229_1132';
+    singlePrev.innerHTML = `发送名称：<strong>${esc(b)}${state.singleExt}</strong>`;
+  }
+}
+
+function startSend(){
+  if (!isFormValid()) return;
+  state.step = 3;
+  state.sendingPct = 14;
+  state.sentDone = false;
+  render();
+  sendTimer = setInterval(() => {
+    state.sendingPct += 24;
+    if (state.sendingPct >= 100) {
+      clearInterval(sendTimer);
+      state.sendingPct = 100;
+      state.sentDone = true;
+      render();
+    } else {
+      renderPane3();
+    }
+  }, 240);
+}
+
+function renderPane1(){
+  const isMulti = state.mode === 'multi';
+  document.getElementById('bg-file-label').textContent = isMulti ? '6 个文件' : 'Screenshot_20261229_1132.png';
+  document.getElementById('bg-file-size').textContent = isMulti ? '48.6 MB' : '2.4 MB';
+
+  document.getElementById('pane-1').innerHTML = `
+    <div class="sh-head">
+      <div class="sh-file-ic">${isMulti ? IC.docs : IC.photo}</div>
+      <div style="flex:1;min-width:0">
+        <div class="sh-title">${isMulti ? '6 个文件' : 'Screenshot_20261229_1132.png'}</div>
+        <div class="sh-sub">${isMulti ? '48.6 MB' : '2.4 MB'} · 轻点电脑继续</div>
+      </div>
+      <button class="sh-close" title="关闭">${IC.close}</button>
+    </div>
+    <div style="height:1px;background:var(--hairline)"></div>
+    <div class="dev-strip-label">
+      <span>选择接收电脑</span>
+      <span>${DEVICES.length} 台在线</span>
+    </div>
+    <div class="dev-strip">
+      ${DEVICES.map(d => `
+        <button class="dev-tile" onclick="pickDevice('${d.id}')">
+          <div class="dev-avatar">
+            ${IC[d.icon]}
+            <span class="dev-dot"></span>
+          </div>
+          <span class="dev-name">${esc(d.name)}</span>
+        </button>
+      `).join('')}
+    </div>
+  `;
+}
+
+function renderPane2(){
+  const isMulti = state.mode === 'multi';
+  const ok = isFormValid();
+  const folderTrim = state.folderName.trim();
+  const batchTrim = state.batchPrefix.trim();
+  const singleTrim = state.singleBase.trim() || 'Screenshot_20261229_1132';
+
+  const groupRows = isMulti ? `
+    <div class="opt-row">
+      <div class="opt-head" onclick="toggleSwitch('useFolder')">
+        <div>
+          <div class="opt-label">打包到分组文件夹</div>
+          <div class="opt-desc">在今日目录下新建子文件夹</div>
+        </div>
+        <div class="sw ${state.useFolder ? 'on' : ''}"></div>
+      </div>
+      ${state.useFolder ? `
+        <div class="opt-body">
+          <div class="inp-wrap ${!validName(state.folderName) ? 'err' : ''}">
+            <input placeholder="输入分组文件夹名" value="${esc(state.folderName)}" oninput="updateInput('folderName', this.value)">
+          </div>
+          <div class="preview-line" id="folder-prev">${folderTrim
+            ? `保存至：<strong>${TODAY} / ${esc(folderTrim)}/</strong>`
+            : `保存至：<strong>${TODAY}/</strong>（留空则直接放入今日目录）`}</div>
+        </div>
+      ` : ''}
+    </div>
+    <div class="opt-row">
+      <div class="opt-head" onclick="toggleSwitch('useBatchRename')">
+        <div>
+          <div class="opt-label">批量统一命名</div>
+          <div class="opt-desc">留空保留原名，开启后自动加序号</div>
+        </div>
+        <div class="sw ${state.useBatchRename ? 'on' : ''}"></div>
+      </div>
+      ${state.useBatchRename ? `
+        <div class="opt-body">
+          <div class="inp-wrap ${!validName(state.batchPrefix) ? 'err' : ''}">
+            <input placeholder="输入统一命名前缀" value="${esc(state.batchPrefix)}" oninput="updateInput('batchPrefix', this.value)">
+          </div>
+          <div class="preview-line" id="batch-prev">${batchTrim
+            ? `命名预览：<strong>${esc(batchTrim)}_01.png</strong>、<strong>${esc(batchTrim)}_02.png</strong>…`
+            : `留空则保留各文件原始名称`}</div>
+        </div>
+      ` : ''}
+    </div>
+  ` : `
+    <div class="opt-row">
+      <div class="opt-head" onclick="toggleSwitch('useSingleRename')">
+        <div>
+          <div class="opt-label">发送前重命名</div>
+          <div class="opt-desc">修改主文件名，自动锁定后缀</div>
+        </div>
+        <div class="sw ${state.useSingleRename ? 'on' : ''}"></div>
+      </div>
+      ${state.useSingleRename ? `
+        <div class="opt-body">
+          <div class="inp-wrap ${!validName(state.singleBase) ? 'err' : ''}">
+            <input placeholder="输入新的主文件名" value="${esc(state.singleBase)}" oninput="updateInput('singleBase', this.value)">
+            <span class="ext-pill mono">${state.singleExt}</span>
+          </div>
+          <div class="preview-line" id="single-prev">发送名称：<strong>${esc(singleTrim)}${state.singleExt}</strong></div>
+        </div>
+      ` : ''}
+    </div>
+    <div class="opt-row">
+      <div class="opt-head" onclick="toggleSwitch('useFolder')">
+        <div>
+          <div class="opt-label">存入分组文件夹</div>
+          <div class="opt-desc">在今日目录下新建子文件夹</div>
+        </div>
+        <div class="sw ${state.useFolder ? 'on' : ''}"></div>
+      </div>
+      ${state.useFolder ? `
+        <div class="opt-body">
+          <div class="inp-wrap ${!validName(state.folderName) ? 'err' : ''}">
+            <input placeholder="输入分组文件夹名" value="${esc(state.folderName)}" oninput="updateInput('folderName', this.value)">
+          </div>
+          <div class="preview-line" id="folder-prev">${folderTrim
+            ? `保存至：<strong>${TODAY} / ${esc(folderTrim)}/</strong>`
+            : `保存至：<strong>${TODAY}/</strong>（留空则直接放入今日目录）`}</div>
+        </div>
+      ` : ''}
+    </div>
+  `;
+
+  document.getElementById('pane-2').innerHTML = `
+    <div class="push-nav">
+      <button class="back-btn" onclick="goStep(1)">${IC.back}<span>返回</span></button>
+      <span class="push-title">发给 ${esc(state.device.name)}</span>
+      <button class="sh-close" onclick="goStep(1)" title="取消">${IC.close}</button>
+    </div>
+
+    <div class="file-pill">
+      <div class="file-pill-ic">${isMulti ? IC.docs : IC.photo}</div>
+      <div style="flex:1;min-width:0">
+        <div style="font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">
+          ${isMulti ? '6 个文件' : 'Screenshot_20261229_1132.png'}
+        </div>
+        <div style="font-size:11px;color:var(--dim)">${isMulti ? '48.6 MB' : '2.4 MB'} · 默认直接发送</div>
+      </div>
+    </div>
+
+    <div class="opt-group">${groupRows}</div>
+
+    <div id="pane2-err" class="err-line" style="display:${ok ? 'none' : 'block'}">
+      名称不能包含 / \\ : * ? " &lt; &gt; | 或 ..，且不能以 . 开头或结尾
+    </div>
+
+    <button id="send-now-btn" class="primary-btn" ${ok ? '' : 'disabled'} onclick="startSend()">立即发送</button>
+  `;
+}
+
+function renderPane3(){
+  const isMulti = state.mode === 'multi';
+  const folder = state.useFolder && state.folderName.trim() ? `${TODAY}/${state.folderName.trim()}` : TODAY;
+  const renameInfo = isMulti
+    ? (state.useBatchRename && state.batchPrefix.trim() ? ` · 前缀：${state.batchPrefix.trim()}_01` : '')
+    : (state.useSingleRename && state.singleBase.trim() ? ` · 改名：${state.singleBase.trim()}${state.singleExt}` : '');
+
+  document.getElementById('pane-3').innerHTML = state.sentDone ? `
+    <div class="done-badge">${IC.check}<span>已送达 ${esc(state.device.name)}</span></div>
+    <div class="file-pill">
+      <div class="file-pill-ic">${isMulti ? IC.docs : IC.photo}</div>
+      <div style="flex:1;min-width:0">
+        <div style="font-size:13px;font-weight:600">${isMulti ? '6 个文件已归档' : '文件已送达'}</div>
+        <div style="font-size:11px;color:var(--dim)">位置：${esc(folder)}/${esc(renameInfo)}</div>
+      </div>
+    </div>
+    <button class="ghost-btn" onclick="resetFlow()">重新体验流程</button>
+  ` : `
+    <div class="sh-head">
+      <div class="sh-file-ic">${IC[state.device.icon]}</div>
+      <div style="flex:1;min-width:0">
+        <div class="sh-title">发送给 ${esc(state.device.name)}</div>
+        <div class="sh-sub">位置：${esc(folder)}/${esc(renameInfo)}</div>
+      </div>
+      <span class="mono" style="font-size:13px;font-weight:700;color:var(--accent)">${state.sendingPct}%</span>
+    </div>
+    <div class="prog-track"><div class="prog-fill" style="width:${state.sendingPct}%"></div></div>
+    <div style="display:flex;justify-content:space-between;font-size:11.5px;color:var(--dim)" class="num">
+      <span>${isMulti ? `${Math.min(6, Math.max(1, Math.ceil(state.sendingPct / 17)))}/6 · 统一总进度` : '正在加密传输'}</span>
+      <span>52.4 MB/s</span>
+    </div>
+    <button class="ghost-btn" onclick="goStep(2)">取消发送</button>
+  `;
+}
+
+function renderStoryboard(){
+  const isMulti = state.mode === 'multi';
+  document.getElementById('storyboard').innerHTML = `
+    <div class="step-card ${state.step===1?'active':''}" onclick="goStep(1)">
+      <span class="step-num">① 第一步</span>
+      <h3>选设备（极简零输入）</h3>
+      <div class="mini-sheet">
+        <div class="mini-row"><strong>${isMulti?'6 个文件':'1 张截图'}</strong><span style="color:var(--dim)">${isMulti?'48.6 MB':'2.4 MB'}</span></div>
+        <div class="mini-devs">
+          <div class="mini-dev">Mac1</div>
+          <div class="mini-dev">Mac2</div>
+          <div class="mini-dev">iMac</div>
+        </div>
+      </div>
+      <p>完全不放输入框和开关，弹窗高度最紧凑，点任意设备 Push 进入下一步。</p>
+    </div>
+
+    <div class="step-card ${state.step===2?'active':''}" onclick="goStep(2)">
+      <span class="step-num">② 第二步</span>
+      <h3>Push 确认（按需展开）</h3>
+      <div class="mini-sheet">
+        <div class="mini-row"><span style="color:var(--accent)">‹ 返回</span><strong>发给 Mac</strong><span></span></div>
+        <div class="mini-row"><span>${isMulti?'打包到分组文件夹':'发送前重命名'}</span><div class="mini-sw ${state.step===2&&(isMulti?state.useFolder:state.useSingleRename)?'on':''}"></div></div>
+        <div class="mini-row"><span>${isMulti?'批量统一命名':'存入分组文件夹'}</span><div class="mini-sw ${state.step===2&&(isMulti?state.useBatchRename:state.useFolder)?'on':''}"></div></div>
+        <div class="mini-btn">立即发送</div>
+      </div>
+      <p>两个开关默认全关；打开哪个才平滑展开对应的输入框，<strong>无推荐词</strong>。</p>
+    </div>
+
+    <div class="step-card ${state.step===3?'active':''}" onclick="startSend()">
+      <span class="step-num">③ 第三步</span>
+      <h3>发送进度与送达</h3>
+      <div class="mini-sheet">
+        <div class="mini-row"><strong>${isMulti?'统一总进度':'发送中'}</strong><span class="mono" style="color:var(--accent)">64%</span></div>
+        <div class="prog-track"><div class="prog-fill" style="width:64%"></div></div>
+        <div style="color:var(--dim)">存入：${TODAY}/…</div>
+      </div>
+      <p>多文件聚合为一条总进度条，完成后显示归档路径并自动收起。</p>
+    </div>
+  `;
+}
+
+function render(){
+  const osName = state.os === 'ios' ? 'iOS' : 'Android';
+  document.getElementById('phone-label').textContent = `${osName} 分享弹窗 · 可直接点击体验`;
+  document.getElementById('step-indicator').textContent = `步骤 ${state.step} / 3`;
+  const track = document.getElementById('track');
+  track.className = `track step-${state.step}`;
+  renderPane1();
+  renderPane2();
+  renderPane3();
+  renderStoryboard();
+}
+
+render();
+</script>
+</body>
+</html>

@@ -58,6 +58,7 @@ class MainActivity : ComponentActivity() {
     @OptIn(ExperimentalComposeUiApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        L10n.init(this)
         enableEdgeToEdge()
         pickPeer = savedInstanceState?.getString("pickPeer")
         startReceiver = savedInstanceState?.getBoolean("startReceiver") ?: false
@@ -69,7 +70,7 @@ class MainActivity : ComponentActivity() {
                 if (ui.busy || ui.tasks.isNotEmpty()) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             }
-            MaterialTheme(colorScheme = AppColors) {
+            MaterialTheme(colorScheme = appColorScheme()) {
                 Box(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }) {
                     ComposeHome(ui, ::act)
                     ComposeSheets(ui, ::act)
@@ -153,6 +154,24 @@ class MainActivity : ComponentActivity() {
                     exportFile = file
                     export.launch(file.name)
                 } else model.handle(action)
+            }
+            is Act.VaultPreview -> {
+                val file = FileVault.fileFor(this, action.relPath) ?: return
+                if (!file.isFile) { model.notify("文件不存在"); return }
+                val uri = FileVault.contentUri(this, file)
+                val open = Intent(Intent.ACTION_VIEW).setDataAndType(uri, Transfers.mime(file))
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                val chooser = Intent.createChooser(open, if (L10n.isEnglish) "Open with…" else "用其他应用打开")
+                    .putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, arrayOf(componentName))
+                runCatching { startActivity(chooser) }.onFailure {
+                    model.notify("没有可用的外部打开应用", "可选择「导出到…」后打开")
+                }
+            }
+            is Act.VaultExport -> {
+                val file = FileVault.fileFor(this, action.relPath) ?: return
+                if (!file.isFile) { model.notify("文件不存在"); return }
+                exportFile = file
+                export.launch(file.name)
             }
             is Act.Open -> {
                 val uri = action.uri.toUri()

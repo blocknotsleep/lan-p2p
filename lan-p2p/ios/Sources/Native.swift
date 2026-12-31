@@ -12,6 +12,7 @@ struct Device: Decodable, Identifiable {
 struct Offer: Decodable, Equatable, Identifiable {
     let id, name: String
     let size: UInt64
+    let folder: String?
 }
 
 struct Reply: Decodable {
@@ -19,7 +20,7 @@ struct Reply: Decodable {
     let error: String?
     let peers: [Device]?
     let offer: Offer?
-    let state, name, path, localId: String?
+    let state, name, path, localId, peerName: String?
     let size: UInt64?
     let uploadToken, certificate: String?
     let uploadPort: UInt16?
@@ -115,6 +116,25 @@ enum Native {
                 }
             }
         }
+    }
+
+    static func inboxDirectory(subfolder: String? = nil) throws -> URL {
+        let fm = FileManager.default
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = .current
+        let p = cal.dateComponents([.year, .month, .day], from: Date())
+        let day = String(format: "%04d-%02d-%02d", p.year!, p.month!, p.day!)
+        var dir = inbox.appendingPathComponent(day, isDirectory: true)
+        if let raw = subfolder?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty {
+            let forbidden = CharacterSet(charactersIn: "\\/:*?\"<>|\0")
+            guard !raw.hasPrefix("."), !raw.hasSuffix("."), !raw.contains(".."),
+                  raw.unicodeScalars.allSatisfy({ !forbidden.contains($0) && !CharacterSet.controlCharacters.contains($0) }) else {
+                throw TransferError("文件夹名不合法")
+            }
+            dir = dir.appendingPathComponent(raw, isDirectory: true)
+        }
+        try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
     }
 
     static func localFile(_ filename: String) -> URL? {

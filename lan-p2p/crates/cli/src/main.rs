@@ -228,7 +228,7 @@ fn serve(
                     };
                     let label = source.to_string();
                     match node.handle(tcp, inbox, name, &mut console::progress(&label)) {
-                        Ok(Event::Online(_) | Event::Reserved(_)) => (),
+                        Ok(Event::Online(_) | Event::Renamed(_) | Event::Reserved(_)) => (),
                         Ok(Event::Declined(peer)) => {
                             println!("设备拒绝接收 · {}", console::peer_label(&peer))
                         }

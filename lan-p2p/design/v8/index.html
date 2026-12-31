@@ -1,0 +1,1469 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>局域互传 · v8 macOS 访达右键上传交互原型</title>
+<style>
+*,*::before,*::after{box-sizing:border-box}
+:root{
+  --stage-bg:#ECEEF2;
+  --nav-bg:rgba(255,255,255,.86);
+  --nav-border:rgba(0,0,0,.07);
+  --stage-ink:#1D1D1F;
+  --stage-dim:#6E6E73;
+
+  --surface:#FFFFFF;
+  --surface-2:#F2F2F7;
+  --surface-3:#E5E5EA;
+  --popover-bg:rgba(255,255,255,.94);
+  --menu-bg:rgba(246,246,248,.94);
+  --menubar-bg:rgba(246,246,248,.78);
+  --hairline:rgba(0,0,0,.08);
+  --hairline-2:rgba(0,0,0,.14);
+  --ink:#1D1D1F;
+  --ink-2:#3A3A3C;
+  --dim:#86868B;
+  --dim-2:#AEAEB2;
+
+  --accent:#007AFF;
+  --accent-hover:#0066D6;
+  --accent-soft:rgba(0,122,255,.11);
+  --accent-border:rgba(0,122,255,.26);
+  --finder-sel:#0A6CFF;
+  --finder-sel-soft:rgba(10,108,255,.14);
+  --online:#34C759;
+  --online-soft:rgba(52,199,89,.14);
+  --danger:#FF3B30;
+  --danger-soft:rgba(255,59,48,.10);
+
+  --seg-bg:rgba(118,118,128,.12);
+  --seg-active:#FFFFFF;
+  --seg-shadow:0 1px 3px rgba(0,0,0,.10),0 0 0 .5px rgba(0,0,0,.04);
+  --card-shadow:0 1px 2px rgba(0,0,0,.04),0 0 0 .5px rgba(0,0,0,.06);
+  --pop-shadow:0 18px 46px rgba(0,0,0,.20),0 2px 10px rgba(0,0,0,.08),0 0 0 .5px rgba(0,0,0,.10);
+  --menu-shadow:0 12px 30px rgba(0,0,0,.18),0 1px 4px rgba(0,0,0,.08),0 0 0 .5px rgba(0,0,0,.12);
+  --win-shadow:0 20px 54px rgba(0,0,0,.16),0 0 0 .5px rgba(0,0,0,.12);
+  --toggle-off:#E9E9EB;
+
+  --wallpaper:
+    radial-gradient(1100px 520px at 14% 12%,rgba(120,174,255,.45),transparent 62%),
+    radial-gradient(900px 480px at 84% 24%,rgba(164,142,255,.36),transparent 60%),
+    radial-gradient(800px 420px at 56% 96%,rgba(112,216,220,.30),transparent 64%),
+    linear-gradient(135deg,#DFE8F6 0%,#EAEBF3 48%,#DCE6F2 100%);
+  --finder-bg:#FFFFFF;
+  --finder-side:#F5F5F7;
+  --notif-bg:rgba(255,255,255,.90);
+}
+
+html[data-theme="dark"]{
+  --stage-bg:#0B0C0F;
+  --nav-bg:rgba(22,22,26,.86);
+  --nav-border:rgba(255,255,255,.08);
+  --stage-ink:#F5F5F7;
+  --stage-dim:#98989D;
+
+  --surface:#1C1C1E;
+  --surface-2:#2C2C2E;
+  --surface-3:#3A3A3C;
+  --popover-bg:rgba(30,30,34,.94);
+  --menu-bg:rgba(40,40,44,.95);
+  --menubar-bg:rgba(26,26,30,.72);
+  --hairline:rgba(255,255,255,.10);
+  --hairline-2:rgba(255,255,255,.18);
+  --ink:#F5F5F7;
+  --ink-2:#D1D1D6;
+  --dim:#8E8E93;
+  --dim-2:#636366;
+
+  --accent:#0A84FF;
+  --accent-hover:#3399FF;
+  --accent-soft:rgba(10,132,255,.20);
+  --accent-border:rgba(10,132,255,.36);
+  --finder-sel:#0A84FF;
+  --finder-sel-soft:rgba(10,132,255,.26);
+  --online:#30D158;
+  --online-soft:rgba(48,209,88,.18);
+  --danger:#FF453A;
+  --danger-soft:rgba(255,69,58,.18);
+
+  --seg-bg:rgba(118,118,128,.24);
+  --seg-active:#3A3A3E;
+  --seg-shadow:0 1px 3px rgba(0,0,0,.35),inset 0 .5px 0 rgba(255,255,255,.10);
+  --card-shadow:inset 0 .5px 0 rgba(255,255,255,.08),0 2px 8px rgba(0,0,0,.22);
+  --pop-shadow:0 22px 54px rgba(0,0,0,.58),0 0 0 .5px rgba(255,255,255,.15);
+  --menu-shadow:0 14px 36px rgba(0,0,0,.52),0 0 0 .5px rgba(255,255,255,.16);
+  --win-shadow:0 22px 60px rgba(0,0,0,.56),0 0 0 .5px rgba(255,255,255,.13);
+  --toggle-off:#39393D;
+
+  --wallpaper:
+    radial-gradient(1100px 520px at 16% 12%,rgba(36,78,148,.48),transparent 62%),
+    radial-gradient(900px 480px at 84% 24%,rgba(84,52,140,.40),transparent 60%),
+    radial-gradient(800px 420px at 56% 96%,rgba(22,88,104,.34),transparent 64%),
+    linear-gradient(135deg,#0D1322 0%,#141624 52%,#0F1722 100%);
+  --finder-bg:#1E1E21;
+  --finder-side:#26262A;
+  --notif-bg:rgba(38,38,42,.90);
+}
+
+body{
+  margin:0;min-height:100vh;
+  font:13.5px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text","SF Pro Display","PingFang SC",sans-serif;
+  color:var(--stage-ink);background:var(--stage-bg);
+  -webkit-font-smoothing:antialiased;
+}
+button,input{font:inherit;color:inherit}
+button{
+  appearance:none;border:0;background:none;padding:0;cursor:pointer;
+  display:inline-flex;align-items:center;justify-content:center;gap:5px;
+  border-radius:8px;font-weight:500;white-space:nowrap;
+  transition:background .14s ease,color .14s ease,transform .1s ease,opacity .14s ease;
+}
+button:active{transform:scale(.97)}
+button:disabled{opacity:.42;cursor:not-allowed;transform:none}
+h1,h2,h3,p{margin:0}
+svg{display:block;flex-shrink:0}
+.ic{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.85;stroke-linecap:round;stroke-linejoin:round}
+.ic-sm{width:13px;height:13px}
+.mono{font-family:ui-monospace,"SF Mono",Menlo,monospace;font-variant-numeric:tabular-nums}
+.num{font-variant-numeric:tabular-nums}
+
+/* Top Nav */
+.top-nav{
+  position:sticky;top:0;z-index:60;
+  display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;
+  min-height:58px;padding:8px clamp(14px,2.5vw,28px);
+  background:var(--nav-bg);
+  backdrop-filter:blur(24px) saturate(180%);-webkit-backdrop-filter:blur(24px) saturate(180%);
+  border-bottom:1px solid var(--nav-border);
+}
+.brand{display:flex;align-items:center;gap:9px}
+.brand-badge{
+  width:28px;height:28px;border-radius:8px;
+  background:linear-gradient(145deg,#1B90FF 0%,#0062E3 100%);
+  color:#fff;display:grid;place-items:center;
+  box-shadow:0 2px 6px rgba(0,122,255,.32);
+}
+.brand-title{font-size:14.5px;font-weight:650;letter-spacing:-.01em}
+.brand-sub{font-size:11.5px;color:var(--stage-dim)}
+
+.controls-mid{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.nav-right{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+
+.seg{
+  display:inline-flex;align-items:center;padding:3px;border-radius:10px;
+  background:var(--seg-bg);gap:2px;
+}
+.seg button{
+  height:28px;padding:0 10px;font-size:12px;color:var(--stage-dim);
+  border-radius:7px;font-weight:500;
+}
+.seg button.active{
+  background:var(--seg-active);color:var(--ink);font-weight:600;
+  box-shadow:var(--seg-shadow);
+}
+.btn{
+  height:32px;padding:0 12px;font-size:12.5px;font-weight:550;
+  background:var(--surface);color:var(--ink);border-radius:8px;
+  box-shadow:var(--card-shadow);
+}
+.btn:hover{background:var(--surface-2)}
+
+/* Page Layout */
+.wrap{max-width:1240px;margin:0 auto;padding:20px clamp(14px,2.5vw,28px) 52px}
+.head{
+  display:flex;align-items:flex-end;justify-content:space-between;gap:14px;flex-wrap:wrap;
+  margin-bottom:16px;
+}
+.head h1{font-size:20px;font-weight:700;letter-spacing:-.02em}
+.head p{font-size:13px;color:var(--stage-dim);margin-top:4px;max-width:780px}
+.step-pill{
+  font-size:11.5px;font-weight:600;color:var(--accent);
+  background:var(--accent-soft);padding:5px 11px;border-radius:999px;
+  border:1px solid var(--accent-border);
+}
+
+/* macOS Desktop Stage */
+.desktop{
+  width:100%;min-height:600px;border-radius:18px;overflow:hidden;position:relative;
+  background:var(--wallpaper);
+  box-shadow:var(--win-shadow);
+  border:1px solid var(--hairline-2);
+  display:flex;flex-direction:column;
+}
+
+/* macOS Menu Bar */
+.menubar{
+  height:28px;padding:0 12px;display:flex;align-items:center;justify-content:space-between;
+  background:var(--menubar-bg);
+  backdrop-filter:blur(22px) saturate(180%);-webkit-backdrop-filter:blur(22px) saturate(180%);
+  border-bottom:.5px solid var(--hairline);
+  font-size:12.5px;color:var(--ink);position:relative;z-index:30;user-select:none;
+}
+.mb-left{display:flex;align-items:center;gap:14px}
+.mb-left .mb-app{font-weight:700}
+.mb-left span{opacity:.88}
+.mb-right{display:flex;align-items:center;gap:6px}
+.mb-item{
+  height:22px;padding:0 7px;border-radius:5px;font-size:12px;color:var(--ink);
+  display:inline-flex;align-items:center;gap:5px;font-weight:550;
+}
+.mb-item:hover,.mb-item.active{background:var(--accent-soft);color:var(--accent)}
+.mb-item.sending{background:var(--accent-soft);color:var(--accent);font-weight:650}
+.mb-static{font-size:12px;padding:0 4px;opacity:.88;display:inline-flex;align-items:center;gap:4px}
+
+/* Desktop Body */
+.desk-body{
+  flex:1;position:relative;padding:24px 24px 28px;
+  display:flex;align-items:flex-start;
+}
+
+/* Finder Window */
+.finder{
+  width:min(680px,calc(100% - 20px));min-height:430px;
+  border-radius:12px;overflow:hidden;position:relative;
+  background:var(--finder-bg);
+  box-shadow:var(--win-shadow);
+  border:.5px solid var(--hairline-2);
+  display:flex;flex-direction:column;
+}
+.finder-titlebar{
+  height:42px;padding:0 14px;display:flex;align-items:center;gap:12px;
+  background:var(--finder-side);border-bottom:.5px solid var(--hairline);
+}
+.traffic{display:flex;align-items:center;gap:7px}
+.tl{width:11px;height:11px;border-radius:50%}
+.tl.r{background:#FF5F57}.tl.y{background:#FEBC2E}.tl.g{background:#28C840}
+.finder-path{font-size:12.5px;font-weight:650;color:var(--ink);display:flex;align-items:center;gap:6px}
+.finder-hint{margin-left:auto;font-size:11px;color:var(--dim);display:flex;align-items:center;gap:5px}
+
+.finder-main{flex:1;display:flex;min-height:388px}
+.finder-sidebar{
+  width:142px;flex-shrink:0;background:var(--finder-side);
+  border-right:.5px solid var(--hairline);padding:10px 8px;
+  display:flex;flex-direction:column;gap:2px;font-size:12px;
+}
+@media (max-width:680px){.finder-sidebar{display:none}}
+.fs-sec{font-size:10px;font-weight:650;color:var(--dim);padding:6px 8px 3px;letter-spacing:.02em}
+.fs-item{
+  padding:5px 8px;border-radius:6px;display:flex;align-items:center;gap:7px;color:var(--ink-2);
+}
+.fs-item.active{background:var(--hairline);color:var(--ink);font-weight:600}
+
+.finder-list{flex:1;display:flex;flex-direction:column;padding:6px 8px 10px}
+.fl-head{
+  display:grid;grid-template-columns:minmax(0,1fr) 82px 68px;gap:8px;
+  padding:4px 10px 6px;border-bottom:.5px solid var(--hairline);
+  font-size:11px;font-weight:600;color:var(--dim);
+}
+.fl-rows{display:flex;flex-direction:column;gap:2px;padding-top:4px;cursor:context-menu}
+.fl-row{
+  display:grid;grid-template-columns:minmax(0,1fr) 82px 68px;gap:8px;align-items:center;
+  padding:6px 10px;border-radius:6px;font-size:12.5px;color:var(--ink);
+  transition:background .12s ease;
+}
+.fl-row.selected{background:var(--finder-sel);color:#fff}
+.fl-row.selected .fl-dim{color:rgba(255,255,255,.82)}
+.fl-row:not(.selected):hover{background:var(--surface-2)}
+.fl-name{display:flex;align-items:center;gap:8px;min-width:0}
+.fl-name span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:500}
+.fl-dim{font-size:11.5px;color:var(--dim);text-align:right}
+.file-dot{
+  width:20px;height:20px;border-radius:5px;display:grid;place-items:center;flex-shrink:0;
+  font-size:9px;font-weight:750;letter-spacing:-.02em;
+}
+.fl-row.selected .file-dot{background:rgba(255,255,255,.22)!important;color:#fff!important}
+
+.ft-bar{
+  margin-top:auto;padding:8px 10px 2px;border-top:.5px solid var(--hairline);
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  font-size:11px;color:var(--dim);
+}
+.reopen-link{
+  font-size:11.5px;color:var(--accent);font-weight:600;padding:3px 8px;border-radius:6px;
+  background:var(--accent-soft);
+}
+.reopen-link:hover{background:var(--accent-border)}
+
+/* Native macOS Context Menu */
+.ctx-wrap{
+  position:absolute;left:240px;top:116px;z-index:25;
+  display:flex;align-items:flex-start;gap:2px;
+  transition:opacity .16s ease,transform .16s ease;
+}
+.ctx-wrap.hidden{opacity:0;pointer-events:none;transform:scale(.97)}
+@media (max-width:760px){.ctx-wrap{left:18px;top:96px;flex-wrap:wrap}}
+
+.ctx-menu{
+  width:206px;padding:5px;border-radius:10px;
+  background:var(--menu-bg);
+  backdrop-filter:blur(26px) saturate(180%);-webkit-backdrop-filter:blur(26px) saturate(180%);
+  box-shadow:var(--menu-shadow);
+  display:flex;flex-direction:column;gap:1px;font-size:12.5px;color:var(--ink);
+}
+.ctx-sep{height:.5px;background:var(--hairline-2);margin:4px 8px}
+.ctx-item{
+  width:100%;height:24px;padding:0 9px;border-radius:6px;
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  font-size:12.5px;font-weight:450;color:var(--ink);text-align:left;
+}
+.ctx-item:hover,.ctx-item.hover{background:var(--accent);color:#fff}
+.ctx-sub{
+  width:216px;padding:5px;border-radius:10px;margin-top:116px;
+  background:var(--menu-bg);
+  backdrop-filter:blur(26px) saturate(180%);-webkit-backdrop-filter:blur(26px) saturate(180%);
+  box-shadow:var(--menu-shadow);
+  display:flex;flex-direction:column;gap:1px;
+}
+.ctx-sub.share-pos{margin-top:90px}
+@media (max-width:760px){.ctx-sub,.ctx-sub.share-pos{margin-top:4px}}
+.ctx-target{
+  width:100%;height:30px;padding:0 9px;border-radius:6px;
+  background:var(--accent);color:#fff;font-size:12.5px;font-weight:600;
+  display:flex;align-items:center;justify-content:flex-start;gap:7px;
+  box-shadow:0 2px 10px rgba(0,122,255,.35);
+  position:relative;
+}
+.ctx-target:hover{background:var(--accent-hover)}
+.pulse-dot{
+  width:7px;height:7px;border-radius:50%;background:#fff;margin-left:auto;
+  animation:pulse 1.5s ease-in-out infinite;
+}
+@keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.45;transform:scale(.82)}}
+.ctx-click-hint{
+  font-size:10.5px;color:var(--dim);padding:4px 8px 2px;display:flex;align-items:center;gap:4px;
+}
+
+/* 368px Menu-Bar Popover */
+.popover-anchor{
+  position:absolute;top:8px;right:14px;z-index:35;
+  width:368px;max-width:calc(100% - 28px);
+  display:flex;flex-direction:column;align-items:flex-end;
+  transition:opacity .2s ease,transform .22s cubic-bezier(.2,.9,.3,1);
+}
+.popover-anchor.hidden{opacity:0;pointer-events:none;transform:translateY(-8px) scale(.98)}
+.popover-caret{
+  width:12px;height:12px;background:var(--popover-bg);
+  transform:rotate(45deg);margin-right:76px;margin-bottom:-6px;
+  border-top:.5px solid var(--hairline-2);border-left:.5px solid var(--hairline-2);
+  position:relative;z-index:1;
+}
+.popover{
+  width:368px;max-width:100%;border-radius:16px;overflow:hidden;
+  background:var(--popover-bg);
+  backdrop-filter:blur(30px) saturate(180%);-webkit-backdrop-filter:blur(30px) saturate(180%);
+  box-shadow:var(--pop-shadow);
+  color:var(--ink);position:relative;z-index:2;
+}
+.pop-viewport{width:100%;overflow:hidden}
+.pop-track{
+  display:flex;width:300%;
+  transition:transform .32s cubic-bezier(.22,.9,.32,1);
+}
+.pop-track.step-1{transform:translateX(0%)}
+.pop-track.step-2{transform:translateX(-33.3333%)}
+.pop-track.step-3{transform:translateX(-66.6666%)}
+.pop-pane{
+  width:33.3333%;flex-shrink:0;padding:14px;
+  display:flex;flex-direction:column;gap:12px;
+}
+
+/* Popover Inner Elements */
+.pop-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.pop-title-grp{display:flex;align-items:center;gap:7px;min-width:0}
+.pop-brand{font-size:14.5px;font-weight:700;letter-spacing:-.01em}
+.src-badge{
+  font-size:10.5px;font-weight:600;color:var(--accent);
+  background:var(--accent-soft);padding:2px 7px;border-radius:999px;
+}
+.icon-close{
+  width:24px;height:24px;border-radius:50%;background:var(--surface-2);color:var(--dim);flex-shrink:0;
+}
+.icon-close:hover{background:var(--surface-3);color:var(--ink)}
+
+.pending-box{
+  border-radius:11px;background:var(--surface-2);border:.5px solid var(--hairline);
+  overflow:hidden;
+}
+.pending-bar{
+  display:flex;align-items:center;gap:9px;padding:9px 10px;
+}
+.pending-ic{
+  width:34px;height:34px;border-radius:9px;background:var(--accent-soft);color:var(--accent);
+  display:grid;place-items:center;flex-shrink:0;
+}
+.pending-info{flex:1;min-width:0}
+.pending-title{font-size:12.5px;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pending-sub{font-size:11px;color:var(--dim);margin-top:1px}
+.pending-toggle{
+  height:24px;padding:0 7px;font-size:11px;color:var(--accent);font-weight:600;border-radius:6px;
+}
+.pending-toggle:hover{background:var(--accent-soft)}
+.pending-files{
+  border-top:.5px solid var(--hairline);padding:6px 10px 8px;
+  display:flex;flex-direction:column;gap:4px;max-height:112px;overflow-y:auto;
+}
+.pf-item{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:11px}
+.pf-item span:first-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--ink-2)}
+.pf-item span:last-child{color:var(--dim);flex-shrink:0}
+
+.sec-label{
+  display:flex;align-items:center;justify-content:space-between;
+  font-size:11px;font-weight:600;color:var(--dim);padding:0 2px;
+}
+.dev-list{display:flex;flex-direction:column;gap:4px}
+.dev-row{
+  width:100%;padding:8px 9px;border-radius:11px;
+  display:flex;align-items:center;gap:10px;text-align:left;
+  background:transparent;border:.5px solid transparent;
+  transition:background .14s ease,border-color .14s ease;
+}
+.dev-row:not(.offline):hover{background:var(--surface-2);border-color:var(--hairline)}
+.dev-row.offline{opacity:.48;cursor:default}
+.dev-ic{
+  width:38px;height:38px;border-radius:10px;background:var(--surface-2);color:var(--accent);
+  display:grid;place-items:center;position:relative;flex-shrink:0;
+  border:.5px solid var(--hairline);
+}
+.dev-row.offline .dev-ic{color:var(--dim)}
+.dev-dot{
+  position:absolute;right:-2px;bottom:-2px;width:9px;height:9px;border-radius:50%;
+  background:var(--online);border:2px solid var(--surface);
+}
+.dev-meta{flex:1;min-width:0}
+.dev-name{font-size:13px;font-weight:620;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dev-sub{font-size:11px;color:var(--dim);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dev-chev{color:var(--dim-2)}
+
+/* Push Nav */
+.push-nav{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  padding-bottom:9px;border-bottom:.5px solid var(--hairline);
+}
+.back-btn{height:26px;padding:0 6px 0 2px;font-size:12.5px;font-weight:580;color:var(--accent);gap:2px}
+.back-btn:hover{background:var(--accent-soft)}
+.push-title{font-size:13.5px;font-weight:680;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+.file-pill{
+  display:flex;align-items:center;gap:9px;padding:8px 10px;border-radius:10px;
+  background:var(--surface-2);border:.5px solid var(--hairline);
+}
+.file-pill-ic{
+  width:28px;height:28px;border-radius:7px;background:var(--accent-soft);color:var(--accent);
+  display:grid;place-items:center;flex-shrink:0;
+}
+
+/* Optional Switches (ALL OFF by default, ZERO sug chips) */
+.opt-group{
+  background:var(--surface-2);border-radius:12px;overflow:hidden;
+  border:.5px solid var(--hairline);
+}
+.opt-row + .opt-row{border-top:.5px solid var(--hairline)}
+.opt-head{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+  padding:10px 11px;cursor:pointer;user-select:none;
+}
+.opt-label{font-size:12.5px;font-weight:600;color:var(--ink)}
+.opt-desc{font-size:11px;color:var(--dim);margin-top:1px}
+
+.sw{
+  width:38px;height:22px;border-radius:999px;background:var(--toggle-off);
+  position:relative;flex-shrink:0;transition:background .18s ease;padding:0;
+}
+.sw::after{
+  content:"";width:18px;height:18px;border-radius:50%;background:#fff;
+  position:absolute;top:2px;left:2px;box-shadow:0 1px 3px rgba(0,0,0,.22);
+  transition:transform .18s cubic-bezier(.2,.9,.3,1);
+}
+.sw.on{background:var(--accent)}
+.sw.on::after{transform:translateX(16px)}
+
+.opt-body{
+  padding:0 11px 10px;display:flex;flex-direction:column;gap:6px;
+}
+.inp-wrap{
+  display:flex;align-items:center;height:34px;border-radius:8px;overflow:hidden;
+  background:var(--surface);border:1px solid var(--hairline-2);
+}
+.inp-wrap:focus-within{border-color:var(--accent);box-shadow:0 0 0 2.5px var(--accent-soft)}
+.inp-wrap.err{border-color:var(--danger);box-shadow:0 0 0 2.5px var(--danger-soft)}
+.inp-wrap input{
+  flex:1;min-width:0;height:100%;border:0;outline:0;background:transparent;
+  padding:0 9px;font-size:12.5px;color:var(--ink);
+}
+.ext-pill{
+  height:100%;padding:0 9px;display:inline-flex;align-items:center;
+  background:var(--surface-2);border-left:.5px solid var(--hairline);
+  font-size:11px;font-weight:650;color:var(--dim);
+}
+.preview-line{font-size:11px;color:var(--dim);line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.preview-line strong{color:var(--ink);font-weight:600}
+.err-line{font-size:11px;color:var(--danger);font-weight:550;line-height:1.35}
+
+.primary-btn{
+  width:100%;height:38px;border-radius:10px;background:var(--accent);color:#fff;
+  font-size:13.5px;font-weight:620;box-shadow:0 2px 8px rgba(0,122,255,.26);
+  display:flex;align-items:center;justify-content:center;gap:7px;
+}
+.primary-btn:hover{background:var(--accent-hover)}
+.kbd{
+  font-size:10.5px;font-weight:600;padding:1px 5px;border-radius:4px;
+  background:rgba(255,255,255,.22);color:#fff;
+}
+.ghost-btn{
+  width:100%;height:34px;border-radius:9px;background:var(--surface-2);color:var(--ink);
+  font-size:12.5px;font-weight:560;
+}
+.ghost-btn:hover{background:var(--surface-3)}
+
+/* Progress */
+.prog-track{height:6px;border-radius:999px;background:var(--surface-2);overflow:hidden}
+.prog-fill{height:100%;border-radius:999px;background:var(--accent);transition:width .16s linear}
+.done-badge{
+  display:flex;align-items:center;justify-content:center;gap:7px;
+  padding:12px;border-radius:11px;background:var(--online-soft);color:var(--online);
+  font-size:13.5px;font-weight:660;
+}
+.calm-note{
+  font-size:11px;color:var(--dim);text-align:center;line-height:1.4;
+}
+
+/* Native macOS Notification Banner */
+.mac-notif{
+  position:absolute;bottom:16px;right:14px;z-index:45;width:336px;max-width:calc(100% - 28px);
+  padding:11px 12px;border-radius:14px;
+  background:var(--notif-bg);
+  backdrop-filter:blur(26px) saturate(180%);-webkit-backdrop-filter:blur(26px) saturate(180%);
+  box-shadow:var(--pop-shadow);
+  display:flex;align-items:flex-start;gap:10px;
+  transform:translateX(120%);opacity:0;pointer-events:none;
+  transition:transform .34s cubic-bezier(.2,.9,.3,1),opacity .22s ease;
+}
+.mac-notif.show{transform:translateX(0);opacity:1;pointer-events:auto}
+.notif-ic{
+  width:34px;height:34px;border-radius:8px;flex-shrink:0;
+  background:linear-gradient(145deg,#1B90FF 0%,#0062E3 100%);color:#fff;
+  display:grid;place-items:center;
+}
+.notif-head{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px}
+.notif-head strong{font-weight:700;color:var(--ink)}
+.notif-head span{font-size:10.5px;color:var(--dim)}
+.notif-body{font-size:12px;color:var(--ink-2);margin-top:2px;line-height:1.38}
+.notif-tag{
+  display:inline-flex;align-items:center;font-size:10px;font-weight:600;
+  color:var(--dim);margin-top:4px;
+}
+
+/* Bottom Grid: Vault Preview + Storyboard + Trade-off */
+.below-grid{
+  margin-top:18px;display:grid;grid-template-columns:360px minmax(0,1fr);gap:16px;align-items:start;
+}
+@media (max-width:980px){.below-grid{grid-template-columns:1fr}}
+
+.panel{
+  background:var(--surface);border-radius:16px;padding:15px;
+  box-shadow:var(--card-shadow);display:flex;flex-direction:column;gap:11px;
+}
+.panel-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.panel-head h2{font-size:13.5px;font-weight:680;color:var(--ink)}
+.status-chip{
+  font-size:10.5px;font-weight:650;padding:2px 8px;border-radius:999px;
+  background:var(--surface-2);color:var(--dim);
+}
+.status-chip.live{background:var(--online-soft);color:var(--online)}
+.vault-path{
+  padding:7px 10px;border-radius:9px;background:var(--surface-2);
+  font-size:11.5px;color:var(--ink);border:.5px solid var(--hairline);
+  display:flex;align-items:center;gap:6px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;
+}
+.vault-list{display:flex;flex-direction:column;gap:6px}
+.vault-item{
+  display:flex;align-items:center;gap:9px;padding:7px 9px;border-radius:9px;
+  background:var(--surface-2);border:.5px solid var(--hairline);
+  transition:opacity .2s ease;
+}
+.vault-item.dim{opacity:.52}
+.vi-name{font-size:12px;font-weight:580;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vi-sub{font-size:10.5px;color:var(--dim)}
+.cat-pill{
+  margin-left:auto;font-size:10px;font-weight:650;padding:2px 7px;border-radius:999px;
+  background:var(--surface);color:var(--dim);border:.5px solid var(--hairline);flex-shrink:0;
+}
+
+/* 4-step Storyboard */
+.board-4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+@media (max-width:980px){.board-4{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:560px){.board-4{grid-template-columns:1fr}}
+.step-card{
+  background:var(--surface-2);border-radius:12px;padding:11px;
+  border:1.5px solid transparent;cursor:pointer;display:flex;flex-direction:column;gap:6px;
+  transition:border-color .15s ease,background .15s ease;
+}
+.step-card:hover{background:var(--surface-3)}
+.step-card.active{border-color:var(--accent);background:var(--surface)}
+.step-num{font-size:11px;font-weight:720;color:var(--accent)}
+.step-card h3{font-size:12.5px;font-weight:680;color:var(--ink)}
+.step-card p{font-size:11.5px;color:var(--stage-dim);line-height:1.42}
+
+/* Trade-off comparison */
+.compare{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:4px}
+@media (max-width:680px){.compare{grid-template-columns:1fr}}
+.cmp-card{
+  border-radius:12px;padding:12px;background:var(--surface-2);
+  border:.5px solid var(--hairline);font-size:12px;line-height:1.52;color:var(--stage-dim);
+}
+.cmp-card.rec{border-color:var(--accent-border);background:var(--accent-soft)}
+.cmp-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:5px;gap:6px}
+.cmp-head strong{font-size:12.5px;color:var(--ink)}
+.rec-badge{
+  font-size:10px;font-weight:700;padding:1.5px 7px;border-radius:999px;
+  background:var(--accent);color:#fff;
+}
+</style>
+</head>
+<body>
+
+<header class="top-nav">
+  <div class="brand">
+    <div class="brand-badge">
+      <svg class="ic" viewBox="0 0 24 24" stroke-width="2.2">
+        <path d="M7 10l-4 4 4 4"/><path d="M3 14h14"/>
+        <path d="M17 6l4 4-4 4"/><path d="M21 10H7"/>
+      </svg>
+    </div>
+    <div>
+      <div class="brand-title">局域互传 · v8 macOS 访达右键上传交互原型</div>
+      <div class="brand-sub">访达右键触发 · 368px 菜单栏弹窗 · 两步 Push 确认 · 原生通知 · 无推荐词</div>
+    </div>
+  </div>
+
+  <div class="controls-mid">
+    <div class="seg" aria-label="文件数量模式">
+      <button id="mode-multi" class="active" onclick="setMode('multi')">多文件 · 6 个</button>
+      <button id="mode-single" onclick="setMode('single')">单文件 · 1 张截图</button>
+    </div>
+    <div class="seg" aria-label="右键入口方式">
+      <button id="entry-services" class="active" onclick="setEntry('services')">服务 › 用局域互传发送</button>
+      <button id="entry-share" onclick="setEntry('share')">共享 › 局域互传</button>
+    </div>
+  </div>
+
+  <div class="nav-right">
+    <div class="seg" aria-label="主题">
+      <button id="theme-light" class="active" onclick="setTheme('light')">浅色</button>
+      <button id="theme-dark" onclick="setTheme('dark')">深色</button>
+    </div>
+    <button class="btn" onclick="resetFlow()">重置流程</button>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="head">
+    <div>
+      <h1>访达右键 → 368px 菜单栏弹窗 → 手机文件库归档</h1>
+      <p>在访达中选中文件右键触发，直接唤醒常驻的 <strong>368px 无窗口菜单栏弹窗</strong>。第一步极简选设备（零输入）；点设备后 <strong>Push</strong> 进入确认页，改名/分组开关<strong>默认全关</strong>且<strong>无推荐词</strong>；发送后仅显示统一总进度与系统原生通知。</p>
+    </div>
+    <span class="step-pill" id="step-pill">当前：① 访达右键触发</span>
+  </div>
+
+  <!-- Interactive macOS Desktop Stage -->
+  <section class="desktop" aria-label="macOS 桌面交互演示">
+    <div class="menubar">
+      <div class="mb-left">
+        <svg style="width:13px;height:13px;fill:currentColor" viewBox="0 0 24 24"><path d="M16.4 12.6c0-2 1.6-3 1.7-3.1-.9-1.4-2.4-1.5-2.9-1.6-1.2-.1-2.4.7-3 .7-.6 0-1.6-.7-2.6-.7-1.3 0-2.6.8-3.3 2-1.4 2.5-.4 6.1 1 8.1.7 1 1.5 2.1 2.5 2 1 0 1.4-.7 2.6-.7 1.2 0 1.6.7 2.6.7 1.1 0 1.8-1 2.4-2 .8-1.1 1.1-2.2 1.1-2.2 0 0-2.1-.8-2.1-3zm-2-5.9c.5-.7.9-1.6.8-2.6-.8 0-1.8.5-2.3 1.2-.5.6-.9 1.6-.8 2.5.9.1 1.8-.4 2.3-1.1z"/></svg>
+        <span class="mb-app">访达</span>
+        <span>文件</span><span>编辑</span><span>显示</span><span>前往</span><span>窗口</span>
+      </div>
+      <div class="mb-right">
+        <button class="mb-item" id="mb-lan-btn" onclick="togglePopover()" title="点击切换局域互传弹窗">
+          <svg class="ic" style="width:13.5px;height:13.5px" viewBox="0 0 24 24" stroke-width="2.1">
+            <path d="M7 10l-4 4 4 4"/><path d="M3 14h14"/>
+            <path d="M17 6l4 4-4 4"/><path d="M21 10H7"/>
+          </svg>
+          <span id="mb-status-text" class="mono">局域互传</span>
+        </button>
+        <span class="mb-static">
+          <svg class="ic" style="width:13px;height:13px" viewBox="0 0 24 24" stroke-width="2"><path d="M5 12.6a10 10 0 0114 0"/><path d="M8.5 16a5 5 0 017 0"/><circle cx="12" cy="19.2" r="1" fill="currentColor" stroke="none"/></svg>
+        </span>
+        <span class="mb-static num">12月29日 11:42</span>
+      </div>
+    </div>
+
+    <div class="desk-body">
+      <!-- Finder Window -->
+      <div class="finder">
+        <div class="finder-titlebar">
+          <div class="traffic"><span class="tl r"></span><span class="tl y"></span><span class="tl g"></span></div>
+          <div class="finder-path" id="finder-title">设计评审素材</div>
+          <div class="finder-hint" id="finder-sel-summary">已选 6 个项目 · 48.6 MB</div>
+        </div>
+        <div class="finder-main">
+          <aside class="finder-sidebar">
+            <div class="fs-sec">个人收藏</div>
+            <div class="fs-item">最近使用</div>
+            <div class="fs-item">桌面</div>
+            <div class="fs-item active">下载</div>
+            <div class="fs-item">文稿</div>
+            <div class="fs-sec">位置</div>
+            <div class="fs-item">iCloud 云盘</div>
+          </aside>
+          <div class="finder-list">
+            <div class="fl-head"><span>名称</span><span style="text-align:right">类型</span><span style="text-align:right">大小</span></div>
+            <div class="fl-rows" id="finder-rows" onclick="reopenMenu()" oncontextmenu="event.preventDefault();reopenMenu()"></div>
+            <div class="ft-bar">
+              <span>提示：点击或右键已选文件可重新唤出右键菜单</span>
+              <button class="reopen-link" onclick="reopenMenu()">显示右键菜单</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Native macOS Context Menu -->
+      <div class="ctx-wrap" id="ctx-wrap"></div>
+
+      <!-- 368px Menu-Bar Popover -->
+      <div class="popover-anchor hidden" id="popover-anchor">
+        <div class="popover-caret"></div>
+        <div class="popover">
+          <div class="pop-viewport">
+            <div class="pop-track step-1" id="pop-track">
+              <div class="pop-pane" id="pane-1"></div>
+              <div class="pop-pane" id="pane-2"></div>
+              <div class="pop-pane" id="pane-3"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 100% Native macOS Notification Banner -->
+      <div class="mac-notif" id="mac-notif" role="status" aria-live="polite">
+        <div class="notif-ic">
+          <svg class="ic" style="width:18px;height:18px" viewBox="0 0 24 24" stroke-width="2.2">
+            <path d="M7 10l-4 4 4 4"/><path d="M3 14h14"/>
+            <path d="M17 6l4 4-4 4"/><path d="M21 10H7"/>
+          </svg>
+        </div>
+        <div style="flex:1;min-width:0">
+          <div class="notif-head"><strong>局域互传</strong><span>现在</span></div>
+          <div class="notif-body" id="notif-body">已将 6 个文件发送到瀚文的 iPhone 13 Pro</div>
+          <div class="notif-tag">系统原生通知 · 无应用内浮窗卡片</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Below Stage: Mobile Vault Sync + 4-Step Storyboard & Trade-off -->
+  <section class="below-grid">
+    <!-- Companion Mobile Vault Result Preview -->
+    <div class="panel">
+      <div class="panel-head">
+        <h2 id="vault-title">手机文件库 · 接收预览</h2>
+        <span class="status-chip" id="vault-status">待发送</span>
+      </div>
+      <div class="vault-path mono" id="vault-path">文件库 / 2026-12-29/</div>
+      <div class="vault-list" id="vault-list"></div>
+    </div>
+
+    <!-- Storyboard & Architecture Trade-off -->
+    <div class="panel">
+      <div class="panel-head">
+        <h2>四步交互拆解（点击卡片可跳转）</h2>
+        <span class="status-chip">零推荐词 / 零 sug 词</span>
+      </div>
+      <div class="board-4" id="storyboard"></div>
+
+      <div class="compare">
+        <div class="cmp-card rec">
+          <div class="cmp-head"><strong>NSServices（服务菜单）</strong><span class="rec-badge">推荐零配置</span></div>
+          通过 <code>Info.plist</code> 声明 <code>NSServices</code>，开源自签名构建（<code>build-swiftui.sh</code>，无沙盒）开箱即用；右键直接唤醒常驻菜单栏应用，不额外拉起进程。
+        </div>
+        <div class="cmp-card">
+          <div class="cmp-head"><strong>Share Extension（共享菜单）</strong><span class="status-chip">可选增强</span></div>
+          需新增带 App Sandbox 的 <code>.appex</code> 目标与共享容器，且在 macOS 15+ 上用户常需手动前往「系统设置」开启扩展开关。
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script>
+const TODAY = '2026-12-29';
+
+const MULTI_FILES = [
+  { name:'首页视觉走查.png', base:'首页视觉走查', ext:'.png', kind:'图片', size:'4.2 MB', bg:'rgba(52,199,89,.15)', fg:'#248A3D', badge:'PNG' },
+  { name:'交互评审纪要.pdf', base:'交互评审纪要', ext:'.pdf', kind:'PDF', size:'6.8 MB', bg:'rgba(255,59,48,.13)', fg:'#D70015', badge:'PDF' },
+  { name:'导航图标源稿.fig', base:'导航图标源稿', ext:'.fig', kind:'其他', size:'14.6 MB', bg:'rgba(175,82,222,.14)', fg:'#8944AB', badge:'FIG' },
+  { name:'动效演示录屏.mov', base:'动效演示录屏', ext:'.mov', kind:'视频', size:'11.9 MB', bg:'rgba(0,122,255,.14)', fg:'#0055D4', badge:'MOV' },
+  { name:'深色模式切片.zip', base:'深色模式切片', ext:'.zip', kind:'压缩包', size:'8.7 MB', bg:'rgba(255,149,0,.15)', fg:'#C93400', badge:'ZIP' },
+  { name:'标注说明截图.png', base:'标注说明截图', ext:'.png', kind:'图片', size:'2.4 MB', bg:'rgba(52,199,89,.15)', fg:'#248A3D', badge:'PNG' }
+];
+
+const SINGLE_FILES = [
+  { name:'Screenshot_20261229.png', base:'Screenshot_20261229', ext:'.png', kind:'图片', size:'3.4 MB', bg:'rgba(52,199,89,.15)', fg:'#248A3D', badge:'PNG' }
+];
+
+const DEVICES = [
+  { id:'ip1', name:'瀚文的 iPhone 13 Pro', orig:'iPhone', online:true, icon:'phone' },
+  { id:'and1', name:'小米 16 测试机', orig:'2607DRA18C', online:true, icon:'android' },
+  { id:'pad1', name:'iPad Air', orig:'iPad', online:false, icon:'tablet' }
+];
+
+const IC = {
+  phone:'<svg class="ic" style="width:19px;height:19px" viewBox="0 0 24 24"><rect x="6" y="2.5" width="12" height="19" rx="3"/><path d="M10.5 18.5h3"/></svg>',
+  android:'<svg class="ic" style="width:19px;height:19px" viewBox="0 0 24 24"><rect x="5.5" y="2.5" width="13" height="19" rx="2.5"/><circle cx="12" cy="18.5" r=".7" fill="currentColor" stroke="none"/></svg>',
+  tablet:'<svg class="ic" style="width:19px;height:19px" viewBox="0 0 24 24"><rect x="4" y="2.5" width="16" height="19" rx="2.5"/><path d="M11 18.5h2"/></svg>',
+  docs:'<svg class="ic" style="width:18px;height:18px" viewBox="0 0 24 24"><path d="M8 4h9a2 2 0 012 2v11"/><rect x="4" y="7" width="12" height="13" rx="2"/></svg>',
+  photo:'<svg class="ic" style="width:18px;height:18px" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="M21 15.5l-4.5-4.5-6.5 6.5"/></svg>',
+  close:'<svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg>',
+  back:'<svg class="ic ic-sm" viewBox="0 0 24 24" stroke-width="2.3"><path d="M15 18l-6-6 6-6"/></svg>',
+  chev:'<svg class="ic ic-sm" viewBox="0 0 24 24" stroke-width="2.1"><path d="M9 6l6 6-6 6"/></svg>',
+  check:'<svg class="ic" viewBox="0 0 24 24" stroke-width="2.4"><path d="M5 12l5 5L20 7"/></svg>',
+  folder:'<svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V7z"/></svg>',
+  send:'<svg class="ic ic-sm" viewBox="0 0 24 24" stroke-width="2.2"><path d="M7 10l-4 4 4 4"/><path d="M3 14h14"/><path d="M17 6l4 4-4 4"/><path d="M21 10H7"/></svg>'
+};
+
+const state = {
+  mode: 'multi',        // 'multi' | 'single'
+  entry: 'services',    // 'services' | 'share'
+  theme: 'light',
+  stage: 0,             // 0: Finder ctx menu, 1: Popover pick device, 2: Push confirm, 3: Progress/done
+  popoverOpen: false,
+  filesExpanded: false,
+  device: DEVICES[0],
+
+  // Optional switches (ALL OFF by default)
+  useFolder: false,
+  folderName: '',
+  useBatchRename: false,
+  batchPrefix: '',
+  useSingleRename: false,
+  singleBase: 'Screenshot_20261229',
+  singleExt: '.png',
+
+  sendingPct: 0,
+  sentDone: false,
+  notifShown: false
+};
+
+let sendTimer = null;
+let notifTimer = null;
+
+function esc(s){
+  return String(s ?? '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+}
+
+function getFiles(){
+  return state.mode === 'multi' ? MULTI_FILES : SINGLE_FILES;
+}
+
+function totalSizeLabel(){
+  return state.mode === 'multi' ? '48.6 MB' : '3.4 MB';
+}
+
+function validateSegment(raw, required){
+  const s = raw.trim();
+  if (!s) return required ? '已开启该选项，请先填写名称（或关闭开关）' : '';
+  if (s.length > 48) return '名称不能超过 48 个字符';
+  if (s.startsWith('.') || s.endsWith('.') || s.includes('..')) return '名称不能以 . 开头/结尾或包含 ..';
+  if (/[\\/:*?"<>|]/.test(s)) return '名称不能包含 / \\ : * ? " < > |';
+  return '';
+}
+
+function formErrors(){
+  const errs = [];
+  if (state.useFolder) {
+    const e = validateSegment(state.folderName, true);
+    if (e) errs.push(e);
+  }
+  if (state.mode === 'multi' && state.useBatchRename) {
+    const e = validateSegment(state.batchPrefix, true);
+    if (e) errs.push(e);
+  }
+  if (state.mode === 'single' && state.useSingleRename) {
+    const e = validateSegment(state.singleBase, true);
+    if (e) errs.push(e);
+  }
+  return errs;
+}
+
+function computedOutputFiles(){
+  const files = getFiles();
+  if (state.mode === 'multi') {
+    const p = state.useBatchRename ? state.batchPrefix.trim() : '';
+    return files.map((f, i) => ({
+      ...f,
+      finalName: p ? `${p}_${String(i + 1).padStart(2, '0')}${f.ext}` : f.name
+    }));
+  }
+  const b = state.useSingleRename ? state.singleBase.trim() : '';
+  return files.map(f => ({
+    ...f,
+    finalName: b ? `${b}${state.singleExt}` : f.name
+  }));
+}
+
+function computedFolderPath(){
+  const f = state.useFolder ? state.folderName.trim() : '';
+  return f ? `${TODAY} / ${f}` : TODAY;
+}
+
+function setMode(m){
+  state.mode = m;
+  document.getElementById('mode-multi').classList.toggle('active', m === 'multi');
+  document.getElementById('mode-single').classList.toggle('active', m === 'single');
+  resetFlow();
+}
+
+function setEntry(e){
+  state.entry = e;
+  document.getElementById('entry-services').classList.toggle('active', e === 'services');
+  document.getElementById('entry-share').classList.toggle('active', e === 'share');
+  renderContextMenu();
+}
+
+function setTheme(t){
+  state.theme = t;
+  document.documentElement.dataset.theme = t;
+  document.getElementById('theme-light').classList.toggle('active', t === 'light');
+  document.getElementById('theme-dark').classList.toggle('active', t === 'dark');
+}
+
+function resetFlow(){
+  clearInterval(sendTimer);
+  clearTimeout(notifTimer);
+  state.stage = 0;
+  state.popoverOpen = false;
+  state.filesExpanded = false;
+  state.useFolder = false;
+  state.folderName = '';
+  state.useBatchRename = false;
+  state.batchPrefix = '';
+  state.useSingleRename = false;
+  state.singleBase = 'Screenshot_20261229';
+  state.sendingPct = 0;
+  state.sentDone = false;
+  state.notifShown = false;
+  render();
+}
+
+function reopenMenu(){
+  if (state.stage === 3 && !state.sentDone) return;
+  clearTimeout(notifTimer);
+  state.notifShown = false;
+  state.stage = 0;
+  state.popoverOpen = false;
+  render();
+}
+
+function triggerFromFinder(){
+  state.stage = 1;
+  state.popoverOpen = true;
+  state.sentDone = false;
+  state.sendingPct = 0;
+  render();
+}
+
+function togglePopover(){
+  if (state.popoverOpen) {
+    state.popoverOpen = false;
+    if (state.stage === 1 || state.stage === 2) state.stage = 0;
+  } else {
+    state.popoverOpen = true;
+    if (state.stage === 0) state.stage = 1;
+  }
+  render();
+}
+
+function clearPending(){
+  state.popoverOpen = false;
+  state.stage = 0;
+  render();
+}
+
+function toggleFileList(){
+  state.filesExpanded = !state.filesExpanded;
+  renderPane1();
+}
+
+function pickDevice(id){
+  const dev = DEVICES.find(d => d.id === id && d.online);
+  if (!dev) return;
+  state.device = dev;
+  state.stage = 2;
+  state.popoverOpen = true;
+  render();
+}
+
+function goStage(n){
+  clearInterval(sendTimer);
+  clearTimeout(notifTimer);
+  state.notifShown = false;
+  if (n === 0) {
+    state.stage = 0;
+    state.popoverOpen = false;
+    state.sendingPct = 0;
+    state.sentDone = false;
+    render();
+    return;
+  }
+  if (n === 3) {
+    startSend(true);
+    return;
+  }
+  state.stage = n;
+  state.popoverOpen = true;
+  state.sendingPct = 0;
+  state.sentDone = false;
+  render();
+}
+
+function toggleSwitch(key){
+  state[key] = !state[key];
+  renderPane2();
+  renderVault();
+  // Focus newly revealed input for smooth keyboard flow
+  if (state[key]) {
+    requestAnimationFrame(() => {
+      const inp = document.querySelector(`#pane-2 input[data-key="${key === 'useFolder' ? 'folderName' : key === 'useBatchRename' ? 'batchPrefix' : 'singleBase'}"]`);
+      if (inp) inp.focus();
+    });
+  }
+}
+
+function updateInput(key, val){
+  state[key] = val;
+  const errs = formErrors();
+  const btn = document.getElementById('send-now-btn');
+  if (btn) btn.disabled = errs.length > 0;
+  const errEl = document.getElementById('pane2-err');
+  if (errEl) {
+    errEl.textContent = errs[0] || '';
+    errEl.style.display = errs.length ? 'block' : 'none';
+  }
+  // Toggle error borders on inputs
+  document.querySelectorAll('#pane-2 .inp-wrap').forEach(w => {
+    const inp = w.querySelector('input');
+    if (!inp) return;
+    const k = inp.dataset.key;
+    w.classList.toggle('err', !!validateSegment(state[k] || '', true));
+  });
+  const folderPrev = document.getElementById('folder-prev');
+  if (folderPrev) {
+    const f = state.folderName.trim();
+    folderPrev.innerHTML = f
+      ? `预览：<strong>手机文件库 / ${TODAY} / ${esc(f)}/</strong>`
+      : `请填写分组名，或关闭开关直接存入 ${TODAY}/`;
+  }
+  const batchPrev = document.getElementById('batch-prev');
+  if (batchPrev) {
+    const p = state.batchPrefix.trim();
+    batchPrev.innerHTML = p
+      ? `预览：<strong>${esc(p)}_01.png</strong>、<strong>${esc(p)}_02.pdf</strong>…`
+      : `请填写统一前缀，或关闭开关保留原名`;
+  }
+  const singlePrev = document.getElementById('single-prev');
+  if (singlePrev) {
+    const b = state.singleBase.trim();
+    singlePrev.innerHTML = b
+      ? `预览：<strong>${esc(b)}${state.singleExt}</strong>`
+      : `请填写主文件名（后缀 ${state.singleExt} 已锁定）`;
+  }
+  renderVault();
+}
+
+function startSend(skipValidation){
+  if (!skipValidation && formErrors().length > 0) return;
+  clearInterval(sendTimer);
+  clearTimeout(notifTimer);
+  state.stage = 3;
+  state.popoverOpen = true;
+  state.sendingPct = 12;
+  state.sentDone = false;
+  state.notifShown = false;
+  render();
+
+  sendTimer = setInterval(() => {
+    state.sendingPct = Math.min(100, state.sendingPct + 18);
+    if (state.sendingPct >= 100) {
+      clearInterval(sendTimer);
+      state.sentDone = true;
+      state.notifShown = true;
+      renderMenuBar();
+      renderPane3();
+      renderNotification();
+      renderVault();
+      renderStoryboard();
+      // Gently clear menu-bar activity once done
+      notifTimer = setTimeout(() => {
+        if (state.sentDone) renderMenuBar();
+      }, 400);
+    } else {
+      renderMenuBar();
+      renderPane3();
+    }
+  }, 240);
+}
+
+function cancelSend(){
+  clearInterval(sendTimer);
+  state.sendingPct = 0;
+  state.sentDone = false;
+  state.stage = 2;
+  render();
+}
+
+/* Keyboard shortcuts: Enter sends on Step 2, Esc pops back / closes */
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    if (state.popoverOpen && state.stage === 2) {
+      goStage(1);
+    } else if (state.popoverOpen && state.stage === 1) {
+      clearPending();
+    }
+  } else if (e.key === 'Enter' && state.popoverOpen && state.stage === 2) {
+    if (e.target.tagName === 'INPUT' || e.target === document.body) {
+      if (formErrors().length === 0) startSend();
+    }
+  }
+});
+
+function renderFinder(){
+  const files = getFiles();
+  document.getElementById('finder-title').textContent = state.mode === 'multi' ? '设计评审素材' : '桌面截图';
+  document.getElementById('finder-sel-summary').textContent = `已选 ${files.length} 个项目 · ${totalSizeLabel()}`;
+  document.getElementById('finder-rows').innerHTML = files.map(f => `
+    <div class="fl-row selected">
+      <div class="fl-name">
+        <span class="file-dot" style="background:${f.bg};color:${f.fg}">${f.badge}</span>
+        <span>${esc(f.name)}</span>
+      </div>
+      <span class="fl-dim">${f.kind}</span>
+      <span class="fl-dim num">${f.size}</span>
+    </div>
+  `).join('');
+}
+
+function renderContextMenu(){
+  const wrap = document.getElementById('ctx-wrap');
+  wrap.classList.toggle('hidden', state.stage !== 0);
+  const isSvc = state.entry === 'services';
+  wrap.innerHTML = `
+    <div class="ctx-menu" role="menu">
+      <div class="ctx-item"><span>打开</span></div>
+      <div class="ctx-item"><span>快速查看</span><span style="font-size:11px;opacity:.55">空格</span></div>
+      <div class="ctx-sep"></div>
+      <div class="ctx-item"><span>显示简介</span></div>
+      <div class="ctx-item"><span>移到废纸篓</span></div>
+      <div class="ctx-sep"></div>
+      <div class="ctx-item ${!isSvc?'hover':''}"><span>共享</span>${IC.chev}</div>
+      <div class="ctx-item ${isSvc?'hover':''}"><span>服务</span>${IC.chev}</div>
+    </div>
+    <div class="ctx-sub ${!isSvc?'share-pos':''}" role="menu">
+      <button class="ctx-target" onclick="triggerFromFinder()">
+        ${IC.send}
+        <span>${isSvc ? '用局域互传发送' : '局域互传'}</span>
+        <span class="pulse-dot" aria-hidden="true"></span>
+      </button>
+      <div class="ctx-item" style="opacity:.62"><span>${isSvc ? '创建 PDF' : '隔空投送'}</span></div>
+      <div class="ctx-item" style="opacity:.62"><span>${isSvc ? '在终端中打开' : '备忘录'}</span></div>
+      <div class="ctx-click-hint">点击蓝条唤醒 368px 菜单栏弹窗</div>
+    </div>
+  `;
+}
+
+function renderMenuBar(){
+  const btn = document.getElementById('mb-lan-btn');
+  const txt = document.getElementById('mb-status-text');
+  btn.classList.toggle('active', state.popoverOpen);
+  const isSending = state.stage === 3 && !state.sentDone;
+  btn.classList.toggle('sending', isSending);
+  if (isSending) {
+    txt.textContent = `↗ ${state.sendingPct}%`;
+  } else {
+    txt.textContent = '局域互传';
+  }
+}
+
+function renderPane1(){
+  const isMulti = state.mode === 'multi';
+  const files = getFiles();
+  document.getElementById('pane-1').innerHTML = `
+    <div class="pop-head">
+      <div class="pop-title-grp">
+        <span class="pop-brand">局域互传</span>
+        <span class="src-badge">来自访达</span>
+      </div>
+      <button class="icon-close" onclick="clearPending()" title="关闭">${IC.close}</button>
+    </div>
+
+    <div class="pending-box">
+      <div class="pending-bar">
+        <div class="pending-ic">${isMulti ? IC.docs : IC.photo}</div>
+        <div class="pending-info">
+          <div class="pending-title">${isMulti ? `已选 ${files.length} 个文件` : esc(files[0].name)}</div>
+          <div class="pending-sub">${totalSizeLabel()} · 点选设备后可按需改名或分组</div>
+        </div>
+        ${isMulti ? `<button class="pending-toggle" onclick="toggleFileList()">${state.filesExpanded ? '收起' : '明细'}</button>` : ''}
+        <button class="icon-close" style="width:22px;height:22px" onclick="clearPending()" title="清空待发">${IC.close}</button>
+      </div>
+      ${isMulti && state.filesExpanded ? `
+        <div class="pending-files">
+          ${files.map(f => `<div class="pf-item"><span>${esc(f.name)}</span><span class="num">${f.size}</span></div>`).join('')}
+        </div>
+      ` : ''}
+    </div>
+
+    <div class="sec-label">
+      <span>选择接收设备</span>
+      <span>${DEVICES.filter(d=>d.online).length} 台在线</span>
+    </div>
+
+    <div class="dev-list">
+      ${DEVICES.map(d => `
+        <button class="dev-row ${d.online?'':'offline'}" ${d.online?`onclick="pickDevice('${d.id}')"`:'disabled'}>
+          <div class="dev-ic">
+            ${IC[d.icon]}
+            ${d.online ? '<span class="dev-dot"></span>' : ''}
+          </div>
+          <div class="dev-meta">
+            <div class="dev-name">${esc(d.name)}</div>
+            <div class="dev-sub">原名：${esc(d.orig)} · ${d.online ? '在线' : '离线'}</div>
+          </div>
+          ${d.online ? `<span class="dev-chev">${IC.chev}</span>` : ''}
+        </button>
+      `).join('')}
+    </div>
+  `;
+}
+
+function renderPane2(){
+  const isMulti = state.mode === 'multi';
+  const files = getFiles();
+  const errs = formErrors();
+  const folderTrim = state.folderName.trim();
+  const batchTrim = state.batchPrefix.trim();
+  const singleTrim = state.singleBase.trim();
+
+  const switches = isMulti ? `
+    <div class="opt-row">
+      <div class="opt-head" onclick="toggleSwitch('useFolder')">
+        <div>
+          <div class="opt-label">打包到手机分组文件夹</div>
+          <div class="opt-desc">在手机今日目录下新建子文件夹</div>
+        </div>
+        <div class="sw ${state.useFolder?'on':''}"></div>
+      </div>
+      ${state.useFolder ? `
+        <div class="opt-body">
+          <div class="inp-wrap ${validateSegment(state.folderName, true)?'err':''}">
+            <input data-key="folderName" placeholder="输入分组文件夹名" value="${esc(state.folderName)}" oninput="updateInput('folderName', this.value)">
+          </div>
+          <div class="preview-line" id="folder-prev">${folderTrim
+            ? `预览：<strong>手机文件库 / ${TODAY} / ${esc(folderTrim)}/</strong>`
+            : `请填写分组名，或关闭开关直接存入 ${TODAY}/`}</div>
+        </div>
+      ` : ''}
+    </div>
+
+    <div class="opt-row">
+      <div class="opt-head" onclick="toggleSwitch('useBatchRename')">
+        <div>
+          <div class="opt-label">批量统一命名</div>
+          <div class="opt-desc">开启后按顺序添加 _01、_02 序号</div>
+        </div>
+        <div class="sw ${state.useBatchRename?'on':''}"></div>
+      </div>
+      ${state.useBatchRename ? `
+        <div class="opt-body">
+          <div class="inp-wrap ${validateSegment(state.batchPrefix, true)?'err':''}">
+            <input data-key="batchPrefix" placeholder="输入统一命名前缀" value="${esc(state.batchPrefix)}" oninput="updateInput('batchPrefix', this.value)">
+          </div>
+          <div class="preview-line" id="batch-prev">${batchTrim
+            ? `预览：<strong>${esc(batchTrim)}_01.png</strong>、<strong>${esc(batchTrim)}_02.pdf</strong>…`
+            : `请填写统一前缀，或关闭开关保留原名`}</div>
+        </div>
+      ` : ''}
+    </div>
+  ` : `
+    <div class="opt-row">
+      <div class="opt-head" onclick="toggleSwitch('useSingleRename')">
+        <div>
+          <div class="opt-label">发送前重命名</div>
+          <div class="opt-desc">修改主文件名，自动锁定后缀</div>
+        </div>
+        <div class="sw ${state.useSingleRename?'on':''}"></div>
+      </div>
+      ${state.useSingleRename ? `
+        <div class="opt-body">
+          <div class="inp-wrap ${validateSegment(state.singleBase, true)?'err':''}">
+            <input data-key="singleBase" placeholder="输入新的主文件名" value="${esc(state.singleBase)}" oninput="updateInput('singleBase', this.value)">
+            <span class="ext-pill mono">${state.singleExt}</span>
+          </div>
+          <div class="preview-line" id="single-prev">${singleTrim
+            ? `预览：<strong>${esc(singleTrim)}${state.singleExt}</strong>`
+            : `请填写主文件名（后缀 ${state.singleExt} 已锁定）`}</div>
+        </div>
+      ` : ''}
+    </div>
+
+    <div class="opt-row">
+      <div class="opt-head" onclick="toggleSwitch('useFolder')">
+        <div>
+          <div class="opt-label">存入手机分组文件夹</div>
+          <div class="opt-desc">在手机今日目录下新建子文件夹</div>
+        </div>
+        <div class="sw ${state.useFolder?'on':''}"></div>
+      </div>
+      ${state.useFolder ? `
+        <div class="opt-body">
+          <div class="inp-wrap ${validateSegment(state.folderName, true)?'err':''}">
+            <input data-key="folderName" placeholder="输入分组文件夹名" value="${esc(state.folderName)}" oninput="updateInput('folderName', this.value)">
+          </div>
+          <div class="preview-line" id="folder-prev">${folderTrim
+            ? `预览：<strong>手机文件库 / ${TODAY} / ${esc(folderTrim)}/</strong>`
+            : `请填写分组名，或关闭开关直接存入 ${TODAY}/`}</div>
+        </div>
+      ` : ''}
+    </div>
+  `;
+
+  document.getElementById('pane-2').innerHTML = `
+    <div class="push-nav">
+      <button class="back-btn" onclick="goStage(1)">${IC.back}<span>返回</span></button>
+      <span class="push-title">发给 ${esc(state.device.name)}</span>
+      <button class="icon-close" onclick="clearPending()" title="关闭">${IC.close}</button>
+    </div>
+
+    <div class="file-pill">
+      <div class="file-pill-ic">${isMulti ? IC.docs : IC.photo}</div>
+      <div style="flex:1;min-width:0">
+        <div style="font-size:12.5px;font-weight:640;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">
+          ${isMulti ? `${files.length} 个文件` : esc(files[0].name)}
+        </div>
+        <div style="font-size:11px;color:var(--dim)">${totalSizeLabel()} · 开关默认全关，直接回车可发</div>
+      </div>
+    </div>
+
+    <div class="opt-group">${switches}</div>
+
+    <div id="pane2-err" class="err-line" style="display:${errs.length?'block':'none'}">${esc(errs[0] || '')}</div>
+
+    <button id="send-now-btn" class="primary-btn" ${errs.length?'disabled':''} onclick="startSend()">
+      <span>立即发送</span><span class="kbd">↵</span>
+    </button>
+  `;
+}
+
+function renderPane3(){
+  const isMulti = state.mode === 'multi';
+  const files = getFiles();
+  const folder = computedFolderPath();
+  const sentCount = Math.min(files.length, Math.max(1, Math.ceil((state.sendingPct / 100) * files.length)));
+
+  document.getElementById('pane-3').innerHTML = state.sentDone ? `
+    <div class="done-badge">${IC.check}<span>发送完成</span></div>
+    <div class="file-pill">
+      <div class="file-pill-ic">${IC[state.device.icon]}</div>
+      <div style="flex:1;min-width:0">
+        <div style="font-size:12.5px;font-weight:640">已送达 ${esc(state.device.name)}</div>
+        <div style="font-size:11px;color:var(--dim)">手机文件库 / ${esc(folder)}/</div>
+      </div>
+    </div>
+    <div class="calm-note">菜单栏百分比已清除，并已发送一条系统原生通知</div>
+    <button class="ghost-btn" onclick="resetFlow()">重新体验右键流程</button>
+  ` : `
+    <div class="pop-head">
+      <div class="pop-title-grp">
+        <span class="pop-brand">正在发送</span>
+        <span class="src-badge">${esc(state.device.name)}</span>
+      </div>
+      <span class="mono" style="font-size:13px;font-weight:750;color:var(--accent)">${state.sendingPct}%</span>
+    </div>
+    <div class="prog-track"><div class="prog-fill" style="width:${state.sendingPct}%"></div></div>
+    <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--dim)" class="num">
+      <span>${isMulti ? `已聚合为统一总进度 · ${sentCount}/${files.length}` : '正在加密传输'}</span>
+      <span>54.8 MB/s</span>
+    </div>
+    <div class="calm-note">目标路径：手机文件库 / ${esc(folder)}/</div>
+    <button class="ghost-btn" onclick="cancelSend()">取消发送</button>
+  `;
+}
+
+function renderNotification(){
+  const notif = document.getElementById('mac-notif');
+  const body = document.getElementById('notif-body');
+  const isMulti = state.mode === 'multi';
+  const files = getFiles();
+  const folder = state.useFolder && state.folderName.trim() ? `，存入「${state.folderName.trim()}」` : '';
+  body.textContent = isMulti
+    ? `已将 ${files.length} 个文件（${totalSizeLabel()}）发送到 ${state.device.name}${folder}`
+    : `已将「${computedOutputFiles()[0].finalName}」发送到 ${state.device.name}${folder}`;
+  notif.classList.toggle('show', state.notifShown);
+}
+
+function renderVault(){
+  const folder = computedFolderPath();
+  const out = computedOutputFiles();
+  document.getElementById('vault-title').textContent = `${state.device.name} · 文件库预览`;
+  const chip = document.getElementById('vault-status');
+  chip.textContent = state.sentDone ? '已归档入库' : (state.stage === 3 ? '接收中…' : '预览目标路径');
+  chip.classList.toggle('live', state.sentDone);
+  document.getElementById('vault-path').innerHTML = `${IC.folder}<span>文件库 / ${esc(folder)}/</span>`;
+  document.getElementById('vault-list').innerHTML = out.map(f => `
+    <div class="vault-item ${state.sentDone?'':'dim'}">
+      <span class="file-dot" style="background:${f.bg};color:${f.fg}">${f.badge}</span>
+      <div style="flex:1;min-width:0">
+        <div class="vi-name">${esc(f.finalName)}</div>
+        <div class="vi-sub num">${f.size}${f.finalName !== f.name ? ` · 原名：${esc(f.name)}` : ''}</div>
+      </div>
+      <span class="cat-pill">${f.kind}</span>
+    </div>
+  `).join('');
+}
+
+function renderStoryboard(){
+  const labels = [
+    '① 访达右键触发',
+    '② 368px 弹窗选设备',
+    '③ Push 确认（按需开关）',
+    '④ 统一进度与原生通知'
+  ];
+  document.getElementById('step-pill').textContent = `当前：${labels[state.stage]}`;
+  const cards = [
+    { idx:0, num:'① 步骤一', title:'访达右键触发', desc:'选中文件右键「服务 › 用局域互传发送」（或可选「共享」），直接唤醒常驻菜单栏应用。' },
+    { idx:1, num:'② 步骤二', title:'368px 弹窗选设备', desc:'顶部摘要条展示已选数量和体积，下方仅列在线设备，零输入框零开关。' },
+    { idx:2, num:'③ 步骤三', title:'Push 确认（按需开关）', desc:'点设备滑入确认页；重命名/分组开关默认全关，无推荐词，回车即可发送。' },
+    { idx:3, num:'④ 步骤四', title:'统一进度与原生通知', desc:'多文件聚合为一条总进度与菜单栏百分比，完成只弹系统原生通知并入库手机文件库。' }
+  ];
+  document.getElementById('storyboard').innerHTML = cards.map(c => `
+    <button class="step-card ${state.stage===c.idx?'active':''}" style="text-align:left;align-items:flex-start;white-space:normal" onclick="goStage(${c.idx})">
+      <span class="step-num">${c.num}</span>
+      <h3>${c.title}</h3>
+      <p>${c.desc}</p>
+    </button>
+  `).join('');
+}
+
+function render(){
+  renderFinder();
+  renderContextMenu();
+  renderMenuBar();
+
+  const anchor = document.getElementById('popover-anchor');
+  anchor.classList.toggle('hidden', !state.popoverOpen);
+  const track = document.getElementById('pop-track');
+  const paneStep = state.stage === 0 ? 1 : state.stage;
+  track.className = `pop-track step-${paneStep}`;
+
+  renderPane1();
+  renderPane2();
+  renderPane3();
+  renderNotification();
+  renderVault();
+  renderStoryboard();
+}
+
+render();
+</script>
+</body>
+</html>

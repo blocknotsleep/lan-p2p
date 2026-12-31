@@ -3,218 +3,29 @@ import AppKit
 import Darwin
 import Network
 
-struct Interface: Identifiable, Hashable {
-    let name: String
-    let ip: String
-    var id: String { ip }
-    static let port: UInt16 = 47831
-    var address: String { "\(ip):\(Self.port)" }
-
-    static func available() -> [Interface] {
-        var head: UnsafeMutablePointer<ifaddrs>?
-        guard getifaddrs(&head) == 0, let head else { return [] }
-        defer { freeifaddrs(head) }
-        var all = [Interface]()
-        for node in sequence(first: head, next: { $0.pointee.ifa_next }) {
-            let row = node.pointee
-            let name = String(cString: row.ifa_name)
-            guard let addr = row.ifa_addr, addr.pointee.sa_family == AF_INET,
-                  row.ifa_flags & UInt32(IFF_UP) != 0,
-                  name.hasPrefix("en") || name.hasPrefix("bridge") else { continue }
-            var host = [CChar](repeating: 0, count: Int(NI_MAXHOST))
-            if getnameinfo(addr, socklen_t(addr.pointee.sa_len), &host,
-                           socklen_t(host.count), nil, 0, NI_NUMERICHOST) == 0 {
-                let ip = String(cString: host)
-                if !all.contains(where: { $0.ip == ip }) {
-                    all.append(Interface(name: name, ip: ip))
-                }
-            }
-        }
-        return all.sorted { ($0.name.hasPrefix("en") ? "0" : "1") + $0.name <
-                            ($1.name.hasPrefix("en") ? "0" : "1") + $1.name }
-    }
-}
-
-struct Device: Identifiable, Decodable {
-    let id: String
-    let name: String
-    let nickname: String
-    let autoAccept: Bool
-    let expires: Double
-    let pending: String?
-    let pendingSize: UInt64?
-
-    var displayName: String { nickname.isEmpty ? name : nickname }
-    var shortID: String { String(id.prefix(12)) }
-    var expired: Bool { expires <= Date().timeIntervalSince1970 }
-    var tintIndex: Int { (Int(id.prefix(2), radix: 16) ?? 0) % 6 }
-}
-
-struct Job: Identifiable {
-    let id: Int
-    let peer: String
-    let sending: Bool
-    let name: String
-    let done: UInt64
-    let total: UInt64
-    let started: TimeInterval
-    let firstByte: UInt64
-    var fraction: Double { total == 0 ? 1 : min(1, Double(done) / Double(total)) }
-    var speed: String {
-        let elapsed = ProcessInfo.processInfo.systemUptime - started
-        guard elapsed >= 0.25, done > firstByte else { return "计算速度中" }
-        let rate = min(Double(Int64.max / 2), Double(done - firstByte) / elapsed)
-        return fileSize(UInt64(rate)) + "/s"
-    }
-}
-
-struct Outbound {
-    let peer: String
-    let file: URL
-    let size: UInt64
-}
-
-struct Incoming: Identifiable {
-    let id: Int
-    let peer: String
-    let name: String
-    let size: UInt64
-    // Engine job numbers restart at 1. A stale system action must never match a new request.
-    let receiptID = UUID().uuidString
-    let deadline = Date().addingTimeInterval(60)
-}
-
-@MainActor protocol ReceiptNotifications: AnyObject {
-    func request(_ item: Incoming, from name: String)
-    func withdraw(_ item: Incoming)
-    func received(name: String, path: String, from sender: String)
-}
-
-enum InboxLocation {
-    static func day(_ date: Date, zone: TimeZone = .current) -> String {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = zone
-        let parts = calendar.dateComponents([.year, .month, .day], from: date)
-        return String(format: "%04d-%02d-%02d", parts.year!, parts.month!, parts.day!)
-    }
-
-    // Only reveal saved files within the app's own date folders. Never execute a file.
-    static func file(in root: URL, day: String, name: String) -> URL? {
-        guard day.range(of: #"^[0-9]{4}-[0-9]{2}-[0-9]{2}$"#, options: .regularExpression) != nil,
-              !name.isEmpty, !name.hasPrefix("."), !name.contains("/"), !name.contains("\\"),
-              !name.contains("\0") else { return nil }
-        let dir = root.appendingPathComponent(day, isDirectory:true)
-        let file = dir.appendingPathComponent(name)
-        guard file.resolvingSymlinksInPath().standardizedFileURL.path ==
-                root.resolvingSymlinksInPath().appendingPathComponent(day).appendingPathComponent(name).path,
-              (try? dir.resourceValues(forKeys:[.isSymbolicLinkKey]))?.isSymbolicLink != true,
-              (try? file.resourceValues(forKeys:[.isSymbolicLinkKey]))?.isSymbolicLink != true else { return nil }
-        return file
-    }
-}
-
-enum Panel {
-    case send(String)
-    case details(String)
-    case confirm(Outbound)
-
-    var peer: String {
-        switch self {
-        case .send(let id), .details(let id): return id
-        case .confirm(let item): return item.peer
-        }
-    }
-}
-
-struct Entry: Identifiable {
-    let id = UUID()
-    let date = Date()
-    let name: String
-    let note: String
-    let path: String?
-    let retry: Outbound?
-}
-
-func fileSize(_ bytes: UInt64) -> String {
-    ByteCountFormatter.string(fromByteCount: Int64(clamping: bytes), countStyle: .file)
-}
-
-struct Invitation {
-    let token: String
-    let code: String
-    let deadline: Date
-}
-
 private struct Event: Decodable {
     let type: String
-    let id, name, ip, address, token, code, error, path, tag: String?
+    let id, name, ip, address, token, code, error, path, tag, folder: String?
     let job: Int?
     let done, total: UInt64?
     let sending: Bool?
     let devices: [Device]?
 }
 
-// A bundled, persistent Rust process owns identities, network I/O and the invitation.
-// Serialized messages stay inside anonymous pipes. EOF ends the service.
-final class Engine {
-    private let process = Process()
-    private let input = Pipe()
-    private let queue = DispatchQueue(label: "dev.lanp2p.writer")
-    private let output = Pipe()
-    private let errors = Pipe()
-
-    func start(address: String, inbox: URL, onLine: @escaping (Data) -> Void,
-               onExit: @escaping (String) -> Void) throws {
-        process.executableURL = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/lan-p2p")
-        process.arguments = ["desktop", "--bind", address, "--inbox", inbox.path,
-                             "--name", Host.current().localizedName ?? "Mac"]
-        process.standardInput = input
-        process.standardOutput = output
-        process.standardError = errors
-        let err = errors.fileHandleForReading
-        process.terminationHandler = { _ in
-            let text = String(decoding: err.readDataToEndOfFile(), as: UTF8.self)
-            DispatchQueue.main.async { onExit(text.trimmingCharacters(in: .whitespacesAndNewlines)) }
-        }
-        try process.run()
-        let source = output.fileHandleForReading
-        DispatchQueue.global(qos: .userInitiated).async {
-            var buffer = Data()
-            while true {
-                let chunk = source.availableData
-                if chunk.isEmpty { break }
-                buffer.append(chunk)
-                while let end = buffer.firstIndex(of: 10) {
-                    let line = Data(buffer[..<end])
-                    buffer.removeSubrange(...end)
-                    DispatchQueue.main.async { onLine(line) }
-                }
-            }
-        }
-    }
-
-    func send(_ fields: [String: String]) {
-        let handle = input.fileHandleForWriting
-        queue.async {
-            guard var data = try? JSONSerialization.data(withJSONObject: fields) else { return }
-            data.append(10)
-            try? handle.write(contentsOf: data)
-        }
-    }
-
-    func stop() {
-        let handle = input.fileHandleForWriting
-        if process.isRunning { send(["op":"stop"]) }
-        queue.sync { try? handle.close() }
-        if process.isRunning { process.waitUntilExit() }
-    }
-}
-
 @MainActor
 final class Hub: ObservableObject {
     weak var alerts: ReceiptNotifications?
+    @Published var localName: String = {
+        let saved = UserDefaults.standard.string(forKey: "lanp2p.selfName")?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return saved.isEmpty ? (Host.current().localizedName ?? "Mac") : saved
+    }()
     @Published var notificationIssue: String?
     @Published var showingTransfers = false
+    @Published var pendingDropURLs: [URL] = []
+    @Published var pendingSourceLabel: String?
+    @Published private(set) var outboundBatches: [String: OutboundBatchProgress] = [:]
+    private var outboundQueue: [String: [Outbound]] = [:]
+    var onSuspendPopover: ((Bool) -> Void)?
     var reopen: (() -> Void)?
     private var timer: Timer?
     @Published var devices = [Device]()
@@ -347,6 +158,20 @@ final class Hub: ObservableObject {
         }
     }
 
+    func renameSelf(_ raw: String) -> Bool {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed.utf8.count <= 64,
+              trimmed.unicodeScalars.allSatisfy({ !CharacterSet.controlCharacters.contains($0) }) else {
+            error = "设备名称需为 1–64 字节且不含控制字符。"
+            return false
+        }
+        localName = trimmed
+        UserDefaults.standard.set(trimmed, forKey: "lanp2p.selfName")
+        engine?.send(["op": "rename_self", "name": trimmed])
+        toast("本机名称已更新为 \(trimmed)")
+        return true
+    }
+
     func refresh(_ preferred: Interface? = nil) {
         guard !isPreview else { return }
         guard !busy else { error = "传输中暂时无法切换网络"; return }
@@ -381,7 +206,7 @@ final class Hub: ObservableObject {
         let engine = Engine()
         self.engine = engine
         do {
-            try engine.start(address:target.address, inbox:inbox, onLine:{ [weak self] data in
+            try engine.start(address:target.address, inbox:inbox, name:localName, onLine:{ [weak self] data in
                 guard let self, self.session == id else { return }
                 self.handle(data)
             }, onExit:{ [weak self] text in
@@ -454,7 +279,8 @@ final class Hub: ObservableObject {
             if let panel, device(panel.peer) == nil { self.panel = nil }
             outgoing = outgoing.filter { id, request in
                 guard let d = device(id) else { return false }
-                return !initialSnapshot || d.pending == request.file.lastPathComponent
+                let expectedName = request.customName ?? request.file.lastPathComponent
+                return !initialSnapshot || d.pending == expectedName
             }
             initialSnapshot = false
         case "invite":
@@ -473,7 +299,7 @@ final class Hub: ObservableObject {
         case "incoming":
             guard let job = e.job, let id = e.id, let name = e.name, let size = e.total else { return }
             guard !requests.contains(where: { $0.id == job }) && jobs[job] == nil else { return }
-            let item = Incoming(id: job, peer: id, name: name, size: size)
+            let item = Incoming(id: job, peer: id, name: name, size: size, folder: e.folder)
             requests.append(item)
             alerts?.request(item, from:title(for:id))
         case "reserved":
@@ -494,12 +320,37 @@ final class Hub: ObservableObject {
             guard let id = e.id, let name = e.name else { return }
             closeCompletedPanel(id)
             let sending = e.sending == true
-            if sending { outgoing[id] = nil }
+            let finishedOutbound = sending ? outgoing.removeValue(forKey: id) : nil
             let peer = title(for: id)
             let note = (sending ? "发给 " : "来自 ") + peer + " · " + fileSize(e.total ?? 0)
             addEntry(Entry(name: name, note: note, path: e.path, retry: nil))
             if !sending, let path = e.path { alerts?.received(name:name, path:path, from:peer) }
-            toast(sending ? "已送达 · " + peer : "已保存 · " + name)
+            if sending {
+                var batch = outboundBatches[id]
+                if batch != nil {
+                    batch!.completedCount += 1
+                    batch!.completedBytes += e.total ?? finishedOutbound?.size ?? 0
+                    batch!.lastName = name
+                    outboundBatches[id] = batch
+                }
+                if var rest = outboundQueue[id], !rest.isEmpty {
+                    let next = rest.removeFirst()
+                    outboundQueue[id] = rest.isEmpty ? nil : rest
+                    if let dev = device(id), canSend(dev) {
+                        send(next)
+                    } else {
+                        outboundBatches[id] = nil
+                    }
+                } else {
+                    let doneBatch = outboundBatches.removeValue(forKey: id)
+                    let sentCount = doneBatch?.totalCount ?? 1
+                    let sentFolder = doneBatch?.folder ?? finishedOutbound?.folder
+                    alerts?.sent(count: sentCount, lastName: name, folder: sentFolder, to: peer)
+                    toast(sentCount > 1 ? "已送达 \(sentCount) 个文件 · \(peer)" : "已送达 · " + peer)
+                }
+            } else {
+                toast("已保存 · " + name)
+            }
         case "declined", "timeout":
             guard let id = e.id else { return }
             failSending(id, reason: e.type == "declined" ? "对方已拒绝" : "对方未响应")
@@ -536,6 +387,8 @@ final class Hub: ObservableObject {
     }
 
     private func failSending(_ id: String, reason: String) {
+        outboundQueue[id] = nil
+        outboundBatches[id] = nil
         closeCompletedPanel(id)
         let request = outgoing.removeValue(forKey: id)
         let label = title(for: id) + " · " + reason
@@ -601,7 +454,7 @@ final class Hub: ObservableObject {
         return item
     }
 
-    func decide(_ request: Incoming, accept: Bool) {
+    func decide(_ request: Incoming, accept: Bool, folder: String? = nil) {
         guard requests.contains(where: { $0.receiptID == request.receiptID }),
               let item = removeRequest(request.id), item.deadline > Date() else { return }
         if !accept {
@@ -609,7 +462,11 @@ final class Hub: ObservableObject {
             toast("已拒绝 · " + request.name)
         }
         if case .send(let current) = panel, current == request.peer { panel = nil }
-        engine?.send(["op":accept ? "accept" : "reject", "job":String(request.id)])
+        var payload: [String: String] = ["op": accept ? "accept" : "reject", "job": String(request.id)]
+        if accept, let clean = folder?.trimmingCharacters(in: .whitespacesAndNewlines), !clean.isEmpty {
+            payload["folder"] = clean
+        }
+        engine?.send(payload)
     }
 
     func abort(_ job: Job) {
@@ -618,6 +475,8 @@ final class Hub: ObservableObject {
     }
 
     func cancel(_ device: Device) {
+        outboundQueue[device.id] = nil
+        outboundBatches[device.id] = nil
         guard job(device) == nil, device.pending != nil || outgoing[device.id] != nil else { return }
         engine?.send(["op":"cancel","id":device.id])
         outgoing[device.id] = nil
@@ -666,6 +525,53 @@ final class Hub: ObservableObject {
         return true
     }
 
+    func stageExternalFiles(_ urls: [URL], sourceLabel: String) {
+        let valid = urls.filter { url in
+            guard url.isFileURL,
+                  let attributes = try? url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey]),
+                  attributes.isRegularFile == true,
+                  attributes.isSymbolicLink != true else { return false }
+            return true
+        }
+        guard !valid.isEmpty else {
+            error = "请选择有效文件（暂不支持文件夹）。"
+            return
+        }
+        showPair = false
+        panel = nil
+        pendingDropURLs = valid
+        pendingSourceLabel = sourceLabel
+    }
+
+    func clearPendingFiles() {
+        pendingDropURLs = []
+        pendingSourceLabel = nil
+    }
+
+    @discardableResult
+    func stageAndConfirm(_ urls: [URL], to device: Device) -> Bool {
+        let valid: [Outbound] = urls.compactMap { url in
+            guard url.isFileURL,
+                  let attributes = try? url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey]),
+                  attributes.isRegularFile == true,
+                  attributes.isSymbolicLink != true,
+                  let size = attributes.fileSize else { return nil }
+            return Outbound(peer: device.id, file: url, size: UInt64(size))
+        }
+        guard !valid.isEmpty else {
+            error = "请拖入或选择有效文件（暂不支持文件夹）。"
+            return false
+        }
+        guard isOnline(device), !device.expired else {
+            error = "请确认设备在线且授权有效。"
+            return false
+        }
+        clearPendingFiles()
+        showPair = false
+        panel = .confirmBatch(StagedSend(peer: device.id, files: valid))
+        return true
+    }
+
     func send(_ request: Outbound) {
         guard let device = device(request.peer), canSend(device) else { return }
         let current = try? request.file.resourceValues(forKeys:[.fileSizeKey]).fileSize
@@ -676,7 +582,77 @@ final class Hub: ObservableObject {
         }
         submitting = request
         panel = nil
-        engine?.send(["op":"offer", "id":request.peer, "path":request.file.path])
+        var payload: [String: String] = ["op": "offer", "id": request.peer, "path": request.file.path]
+        if let custom = request.customName?.trimmingCharacters(in: .whitespacesAndNewlines), !custom.isEmpty {
+            payload["name"] = custom
+        }
+        if let folder = request.folder?.trimmingCharacters(in: .whitespacesAndNewlines), !folder.isEmpty {
+            payload["folder"] = folder
+        }
+        engine?.send(payload)
+    }
+
+    func sendBatch(_ requests: [Outbound], to device: Device) {
+        guard !requests.isEmpty else { return }
+        guard isOnline(device), !device.expired else {
+            error = "请确认设备在线且授权有效。"
+            return
+        }
+        let totalBytes = requests.reduce(UInt64(0)) { $0 + $1.size }
+        let folder = requests.first?.folder
+        let lastName = requests.last.map { $0.customName ?? $0.file.lastPathComponent } ?? ""
+        panel = nil
+        if canSend(device) {
+            outboundBatches[device.id] = OutboundBatchProgress(
+                totalCount: requests.count,
+                completedCount: 0,
+                totalBytes: totalBytes,
+                completedBytes: 0,
+                folder: folder,
+                lastName: lastName
+            )
+            send(requests[0])
+            if requests.count > 1 {
+                var queue = outboundQueue[device.id] ?? []
+                queue.append(contentsOf: requests.dropFirst())
+                outboundQueue[device.id] = queue
+            }
+        } else {
+            var queue = outboundQueue[device.id] ?? []
+            queue.append(contentsOf: requests)
+            outboundQueue[device.id] = queue
+            toast("已加入发送队列 · \(requests.count) 个文件")
+        }
+    }
+
+    @discardableResult
+    func sendImmediately(_ urls: [URL], to device: Device) -> Bool {
+        stageAndConfirm(urls, to: device)
+    }
+
+    func pickAndSend(_ device: Device) {
+        if !pendingDropURLs.isEmpty {
+            let urls = pendingDropURLs
+            clearPendingFiles()
+            stageAndConfirm(urls, to: device)
+            return
+        }
+        guard isOnline(device), !device.expired else {
+            error = "请确认设备在线且授权有效。"
+            return
+        }
+        onSuspendPopover?(true)
+        defer { onSuspendPopover?(false) }
+        let picker = NSOpenPanel()
+        picker.canChooseFiles = true
+        picker.canChooseDirectories = false
+        picker.allowsMultipleSelection = true
+        picker.message = "发给 " + title(device)
+        picker.prompt = "选择"
+        NSApp.activate(ignoringOtherApps: true)
+        if picker.runModal() == .OK, !picker.urls.isEmpty {
+            stageAndConfirm(picker.urls, to: device)
+        }
     }
 
     func drop(_ device: Device, _ urls: [URL]) -> Bool {

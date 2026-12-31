@@ -26,6 +26,7 @@ struct Reservation {
     name: String,
     size: u64,
     digest: [u8; 32],
+    folder: Option<String>,
     issued: Instant,
     expires: u64,
 }
@@ -42,12 +43,24 @@ impl Reservation {
 pub(crate) struct Reservations(Mutex<HashMap<[u8; 32], Reservation>>);
 
 impl Reservations {
+    #[allow(dead_code)]
     pub(crate) fn issue(
         &self,
         peer: &Peer,
         name: String,
         size: u64,
         digest: [u8; 32],
+    ) -> Result<(String, u64)> {
+        self.issue_in_folder(peer, name, size, digest, None)
+    }
+
+    pub(crate) fn issue_in_folder(
+        &self,
+        peer: &Peer,
+        name: String,
+        size: u64,
+        digest: [u8; 32],
+        folder: Option<String>,
     ) -> Result<(String, u64)> {
         let mut permits = self.0.lock().unwrap_or_else(|e| e.into_inner());
         let unix = now()?;
@@ -64,6 +77,7 @@ impl Reservations {
                 name,
                 size,
                 digest,
+                folder,
                 issued: Instant::now(),
                 expires,
             },
@@ -264,7 +278,9 @@ impl Node {
         };
         let mut verify = verify;
         verify()?;
-        let dir = self.upload_dir(inbox).map_err(|_| Storage)?;
+        let dir = self
+            .upload_dir_named(inbox, grant.folder.as_deref())
+            .map_err(|_| Storage)?;
         if fs2::available_space(&dir).map_err(|_| Storage)? < grant.size {
             return Err(Storage);
         }

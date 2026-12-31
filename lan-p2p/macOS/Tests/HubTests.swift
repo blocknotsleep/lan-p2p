@@ -6,9 +6,13 @@ import Foundation
 private final class TestInbox: ReceiptNotifications {
     var prompts = Set<String>()
     var receipts = [String]()
+    var sentNotices = [(count: Int, lastName: String, folder: String?, receiver: String)]()
     func request(_ item: Incoming, from name: String) { prompts.insert(item.receiptID) }
     func withdraw(_ item: Incoming) { prompts.remove(item.receiptID) }
     func received(name:String, path:String, from sender:String) { receipts.append(path) }
+    func sent(count: Int, lastName: String, folder: String?, to receiver: String) {
+        sentNotices.append((count, lastName, folder, receiver))
+    }
 }
 
 @main
@@ -78,6 +82,20 @@ struct HubTests {
         precondition(hub.requests.map(\.id) == [11,12])
         event(["type":"failed","job":10,"id":second,"sending":false,"error":"已拒绝接收"])
         event(["type":"failed","job":12,"id":second,"sending":false,"error":"对方取消"])
+
+        // Finder staging -> Push confirm batch -> folder preserved
+        hub.stageExternalFiles([path], sourceLabel: "来自访达")
+        precondition(hub.pendingDropURLs == [path] && hub.pendingSourceLabel == "来自访达")
+        if let target = hub.device(first) {
+            precondition(hub.stageAndConfirm([path], to: target))
+            precondition(hub.pendingDropURLs.isEmpty)
+            if case .confirmBatch(let staged) = hub.panel {
+                precondition(staged.peer == first && staged.files.count == 1)
+            } else {
+                preconditionFailure("expected confirmBatch panel")
+            }
+            hub.panel = nil
+        }
         precondition(hub.requests.map(\.id) == [11])
         hub.decide(hub.requests[0], accept:true)
         event(["type":"progress","id":second,"sending":false,"job":11,"done":20,"total":30])

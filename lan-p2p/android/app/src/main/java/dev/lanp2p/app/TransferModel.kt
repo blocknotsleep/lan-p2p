@@ -35,6 +35,7 @@ internal class TransferModel(private val app: Application) :
     private var active = false
     private var sharedItem: Transfers.Item? = null
     private var candidate: Transfers.Item? = null
+    private var candidateLocalFile: File? = null
     private var pickId: String? = null
     private var sending: Pair<String, Transfers.Item>? = null
     private var privateFile: File? = null
@@ -51,9 +52,20 @@ internal class TransferModel(private val app: Application) :
     fun attach() {
         active = true
         center.attach(this)
+        state = state.copy(localName = LocalDeviceName.current(app))
         readHistory()
+        refreshVault()
         updateTasks()
         if (!state.loading) offerPrivateDownload()
+    }
+
+    private fun refreshVault() {
+        viewModelScope.launch {
+            val items = withContext(Dispatchers.IO) { FileVault.reconcile(app) }
+            if (items != state.vault) {
+                state = state.copy(vault = items)
+            }
+        }
     }
 
     fun detach() {
@@ -73,17 +85,22 @@ internal class TransferModel(private val app: Application) :
     private fun fileUi(item: Transfers.Item) = FileUi(item.name(), showSize(item.size()))
 
     private fun readHistory() {
-        state = state.copy(history = RecentTransfers.read(app).map { entry ->
+        val next = RecentTransfers.read(app).map { entry ->
             val direction = if (entry.output() == null) "发给" else "来自"
             val subtitle = "$direction ${entry.peer()} · ${time.format(Date(entry.time()))}"
             HistoryUi(entry.name(), subtitle, entry.output()?.toString())
-        })
+        }
+        if (next != state.history) {
+            state = state.copy(history = next)
+        }
     }
 
     private fun updateDevices() {
         deviceCache = peers.snapshot(date)
         val target = deviceCache.find { it.id == state.target?.id }
-        state = state.copy(devices = deviceCache, target = target)
+        if (deviceCache != state.devices || target != state.target) {
+            state = state.copy(devices = deviceCache, target = target)
+        }
         if (state.sheet == Sheet.CONFIRM && (target == null || target.expired || target.status == "离线")) {
             val retryFile = candidate
             clearSheet()
@@ -157,12 +174,24 @@ internal class TransferModel(private val app: Application) :
 
     override fun tasksChanged() = updateTasks()
 
+    override fun peerNameChanged() {
+        viewModelScope.launch {
+            val known = withContext(Dispatchers.IO) {
+                runCatching { PairedDevices.parse(call("peers").getJSONArray("peers")) }.getOrNull()
+            } ?: return@launch
+            peers.devices.apply { clear(); putAll(known) }
+            updateDevices()
+        }
+    }
+
     private fun updateTasks() {
         val live = center.tasks()
         val tasks = live.map { task ->
-            TaskUi(task.id, task.peerId, task.peer, task.name, task.title(), task.detail(app),
+            val baseDetail = task.detail(app)
+            val detail = if (!task.subfolder.isNullOrBlank()) "$baseDetail · 分组：${task.subfolder}" else baseDetail
+            TaskUi(task.id, task.peerId, task.peer, task.name, task.title(), detail,
                 task.phase.name, if (task.indeterminate()) null else task.permille() / 1000f,
-                task.cancellable(), task.phase == TransferCenter.Phase.REQUEST)
+                task.cancellable(), task.phase == TransferCenter.Phase.REQUEST, task.subfolder)
         }
         val allowed = center.notices.canAsk()
         state = state.copy(tasks = tasks, background = center.background(), notifications = allowed)
@@ -195,8 +224,9 @@ internal class TransferModel(private val app: Application) :
 
     override fun receipt(task: TransferCenter.Task, file: Transfers.Published?, title: String, detail: String) {
         readHistory()
+        refreshVault()
         if (file != null) {
-            notify(title, detail, "查看") { openHistory() }
+            notify(title, detail, "查看") { state = state.copy(tab = AppTab.VAULT) }
         } else if (title == "已保存到应用内") {
             offerPrivateDownload()
         } else notify(title, detail)
@@ -207,6 +237,7 @@ internal class TransferModel(private val app: Application) :
     private fun clearSheet() {
         state = state.copy(sheet = null, target = null, incoming = null, file = null)
         candidate = null
+        candidateLocalFile = null
     }
 
     fun dismiss() {
@@ -271,16 +302,21 @@ internal class TransferModel(private val app: Application) :
         state = state.copy(sheet = Sheet.CONFIRM, target = target, file = fileUi(file))
     }
 
-    private fun send() {
+    private fun send(customName: String? = null) {
         val peer = peers.get(state.target?.id) ?: return
-        val item = candidate ?: return
+        val localFile = candidateLocalFile
+        val item = candidate
         if (state.sheet != Sheet.CONFIRM || !peer.online() || peer.expired() || !active || state.busy) return
         val id = UUID.randomUUID().toString()
-        sending = id to item
         stage(null)
         clearSheet()
         clearNotice()
-        center.upload(id, peer, peers.label(peer), item)
+        if (localFile != null) {
+            center.uploadLocal(id, peer, peers.label(peer), localFile, customName)
+        } else if (item != null) {
+            sending = id to item
+            center.upload(id, peer, peers.label(peer), item, customName)
+        }
     }
 
     private fun offerPrivateDownload() {
@@ -330,9 +366,14 @@ internal class TransferModel(private val app: Application) :
 
     fun handle(action: Act) {
         when (action) {
+            is Act.SwitchTab -> {
+                state = state.copy(tab = action.tab)
+                if (action.tab == AppTab.VAULT) refreshVault()
+            }
             is Act.Show -> {
                 val target = action.peerId?.let { id -> deviceCache.find { it.id == id } } ?: state.target
                 state = state.copy(sheet = action.sheet, target = target)
+                if (action.sheet == Sheet.VAULT_PICK) refreshVault()
             }
             is Act.Tap -> {
                 if (state.busy) return
@@ -345,13 +386,22 @@ internal class TransferModel(private val app: Application) :
                 val addr = PairInput.address(action.address) ?: return
                 val code = PairInput.digits(action.code) ?: return
                 doWork("配对未完成") {
-                    val reply = call("pair_code", "name" to android.os.Build.MODEL, "address" to addr, "code" to code)
+                    val reply = call("pair_code", "name" to LocalDeviceName.current(app), "address" to addr, "code" to code)
                     "已连接 " + reply.getString("peer")
                 }
             }
             is Act.PairInvite -> doWork("配对未完成") {
-                val reply = call("pair", "name" to android.os.Build.MODEL, "invite" to action.invite.trim())
+                val reply = call("pair", "name" to LocalDeviceName.current(app), "invite" to action.invite.trim())
                 "已连接 " + reply.getString("peer")
+            }
+            is Act.RenameSelf -> {
+                if (LocalDeviceName.save(app, action.name)) {
+                    val updated = LocalDeviceName.current(app)
+                    state = state.copy(localName = updated)
+                    notify("本机名称已更新", "下次心跳将同步给已配对电脑")
+                } else {
+                    notify("名称无效", "需为 1–64 字节且不含控制字符")
+                }
             }
             is Act.Save -> {
                 val id = state.target?.id ?: return
@@ -383,8 +433,51 @@ internal class TransferModel(private val app: Application) :
                 center.act(action.id, action.action)
                 updateTasks()
             }
+            is Act.AcceptBatch -> {
+                val pending = state.tasks.filter { it.request }
+                val folder = action.folder.trim().ifEmpty { null }
+                if (folder != null && !FileVault.validComponent(folder)) {
+                    notify("文件夹名不合法")
+                    return
+                }
+                pending.forEach { center.act(it.id, TransferNotices.ACCEPT, folder) }
+                updateTasks()
+            }
+            is Act.ConfirmSend -> send(action.customName)
+            is Act.VaultRename -> {
+                viewModelScope.launch {
+                    val res = withContext(Dispatchers.IO) { FileVault.rename(app, action.relPath, action.newName) }
+                    res.onSuccess { refreshVault(); notify("已重命名") }
+                        .onFailure { notify("重命名失败", it.message.orEmpty()) }
+                }
+            }
+            is Act.VaultDelete -> {
+                viewModelScope.launch {
+                    val res = withContext(Dispatchers.IO) { FileVault.delete(app, action.relPath) }
+                    res.onSuccess { refreshVault(); notify("已从文件库移除") }
+                        .onFailure { notify("移除失败", it.message.orEmpty()) }
+                }
+            }
+            is Act.VaultPickConfirm -> {
+                val peerUi = state.target ?: return
+                val peer = peers.get(peerUi.id) ?: return
+                val files = action.relPaths.mapNotNull { FileVault.fileFor(app, it) }.filter { it.isFile }
+                if (files.isEmpty()) return
+                if (files.size == 1) {
+                    val only = files.first()
+                    candidate = null
+                    candidateLocalFile = only
+                    state = state.copy(sheet = Sheet.CONFIRM, target = peerUi, file = FileUi(only.name, showSize(only.length())))
+                } else {
+                    clearSheet()
+                    val items = files.map { Transfers.Item(FileVault.contentUri(app, it), it.name, it.length()) }
+                    if (!center.startShare(peer, peers.label(peer), items)) {
+                        notify("发送未开始", "请确认电脑在线且无其他发送任务")
+                    }
+                }
+            }
             Act.ToggleBackground -> if (center.background()) center.disableBackground() else center.enableBackground()
-            Act.Send -> send()
+            Act.Send -> send(null)
             Act.Dismiss -> dismiss()
             Act.CloseShare -> stage(null)
             is Act.Filter -> state = state.copy(onlineOnly = action.online)

@@ -1,34 +1,90 @@
 # 局域互传 · lan-p2p
 
-把多台测试机上的录屏、照片或下载文件直接发到 Mac。手机和电脑在局域网内通过 TLS 1.3 加密传输，一次配对有效 30 天，无需登录 IM 或部署中转服务。也支持从 Mac 回传单个文件。
+**无需登录账号、无需云端中转**的局域网点对点加密文件互传工具，覆盖 **macOS · iOS / iPadOS · Android · CLI**。
 
-Android 0.9.0 使用 Kotlin 和 Jetpack Compose Material 3。Mac 0.9.0 与 iOS 0.9.3 使用 SwiftUI。Rust 0.9.0 提供系统后台上传兼容通道。
+设备间在局域网内基于 **Rust + TLS 1.3**（双向自签名证书绑定，支持后量子密钥协商）直连传输；一次扫码配对有效 **30 天**，网络切换或 IP 变动后自动通过 mDNS / Bonjour 寻址并由 Rust 校验既有证书身份，无需重复配对。
 
-**[Android 测试指南](docs/ANDROID_TEST.md)** · [iOS 构建与签名](ios/README.md) · [技术设计与验收](docs/TECHNICAL_DESIGN.md) · [项目规划](../PROJECT_PLAN.md)
+**[下载最新版本 (Releases)](https://github.com/blocknotsleep/lan-p2p/releases/latest)** · **[Android 测试指南](docs/ANDROID_TEST.md)** · **[iOS 构建与签名](ios/README.md)** · **[技术设计与验收](docs/TECHNICAL_DESIGN.md)**
 
-## 直接测试
+---
 
-1. **启动与配对**　在同一局域网内打开 0.9.0 版 `局域互传.app`，点「添加设备」。Android 安装 `dist/lan-p2p-0.9.0-arm64-debug.apk` 后扫码，或输入电脑 IP 和 8 位配对码。iOS 通过 Xcode 签名安装后可扫码、输入 IP 与 8 位配对码或粘贴邀请。构建产物不纳入 Git。
-2. **从手机发送**　Android 在相册或文件管理器中选择「分享」或「打开方式」→「局域互传」。在原应用上方的小窗里左右滑动，点在线电脑即发送。支持多文件分享。iOS 从「照片」或「文件」分享给「局域互传」，直接在分享扩展中横滑并点按电脑即可发送。也可在应用内点设备卡片选文件。
-3. **在 Mac 接收**　默认「点按接受」，可在系统通知或菜单栏接受、拒绝。要自动保存，点该手机卡片的「⋯」将接收权限改为「完全接受」。每台设备和两个传输方向独立设置。
-4. **查找文件**　Mac 按本地日期保存到 `~/Downloads/LAN P2P/YYYY-MM-DD/`。点完成通知在 Finder 中定位文件，或从菜单栏打开「今日文件夹」。大文件可在「传输列表」查看进度和取消。
+## 下载与安装（v0.10.0）
 
-## 离开应用后
+| 平台 | 安装方式 | 系统要求 |
+| --- | --- | --- |
+| **macOS** | [下载个人签名 DMG](https://github.com/blocknotsleep/lan-p2p/releases/download/v0.10.0/lan-p2p-0.10.0-macos-arm64.dmg) | Apple Silicon，macOS 13.0+ |
+| **Android** | [下载 Release APK](https://github.com/blocknotsleep/lan-p2p/releases/download/v0.10.0/lan-p2p-0.10.0-android-arm64-release.apk) | ARM64，Android 8.0+ |
+| **iOS / iPadOS** | TestFlight 公测包（已上传 Apple 审核） · [下载签名 IPA](https://github.com/blocknotsleep/lan-p2p/releases/download/v0.10.0/lan-p2p-0.10.0-ios-arm64.ipa) | ARM64，iOS / iPadOS 16.0+ |
 
-- **Mac**　关闭窗口后仍可从菜单栏收件。电脑需保持唤醒，退出应用会停止接收。
-- **Android**　发起发送后由前台服务跟进本次传输，结束后停止。需要后台收件时，在「传输列表」开启「后台接收」并允许通知，可从通知停止。
-- **iOS**　主应用和扩展须共用 App Group。单个文件达到 32 MiB 时，先暂存并等电脑接受，交给系统后台上传后面板自动关闭。小文件和多选走原加密连接，送达前请保持面板打开。主应用仅在前台发现新请求。已通过模拟器系统分享测试，真机签名与锁屏仍待验证。
+> **安装提示**
+> - **macOS**：打开 DMG 将「局域互传」拖入 `Applications`。安装包使用开发者个人证书签名（未走 Developer ID 公证），首次启动若提示无法验证开发者，可在「系统设置 → 隐私与安全性」中点击「仍要打开」。
+> - **Android**：使用独立发布密钥签名；若此前安装过 Debug 测试包，请先导出需保留的文件，卸载旧包后再安装 Release APK。
+> - **iOS / iPadOS**：构建版本已提交至 Apple TestFlight，待外部测试审核通过后可在此通过公开邀请链接一键加入；也可下载源码使用个人 Apple ID 在 Xcode 真机编译安装（详见 [iOS 构建与签名](ios/README.md)）。
+
+---
+
+## 核心特性
+
+- **点对点端到端加密**：全部控制信令与文件流均运行在 Rust `rustls` TLS 1.3 双向认证通道之上，配对指纹严格绑定，拒绝任何未授权局域网节点探测或投递。
+- **macOS 零打扰菜单栏工作流**：
+  - 纯菜单栏常驻（无 Dock 图标占屏），全面采用 macOS 原生系统通知与多文件传输进度防抖聚合；
+  - 支持 **Finder 右键「服务 → 用局域互传发送」** 与 **系统「共享」扩展**，在任意位置右键即可唤起菜单栏发送面板。
+- **两步式快捷发送与按需归档命名**：
+  - 在 iOS、Android 系统分享面板或 macOS 右键发送时，点选目标设备进入确认页；
+  - 默认一键极速直发，也可按需展开 **「重命名或分组存入」**：单文件支持就地改名（自动保留后缀），多文件支持在接收端今日目录下新建自定义子文件夹打包归档。
+- **移动端「文件库（Vault）」与跨应用文件提供者**：
+  - 电脑发送到手机的文件自动索引至应用内 **文件库**（支持 12 类精细文件筛选、横向展开式搜索、本地图片异步缩略图、文件夹层级浏览、调用外部应用打开及「导出到…」任意系统目录）；
+  - **Android 系统级 `DocumentsProvider`**：在微信、邮件、浏览器等任意第三方应用中选择文件时，可直接从系统文件选择器的「局域互传」入口选取沙盒内已收到的文件；
+  - 应用内向电脑发送时，同样支持直接从「文件库」多选回传。
+- **大文件与后台传输**：
+  - **iOS**：单文件 ≥ 32 MiB 时自动握手一次性加密凭证并交由系统后台 `URLSession` 托管上传，面板自动收起；
+  - **Android**：发送期间自动拉起 `connectedDevice` 前台服务保活，并支持开启「后台接收」。
+- **自定义设备名与双向独立权限**：
+  - 支持自定义本机名称并通过心跳自动同步给已配对设备；
+  - 每台配对设备在收、发两个方向独立配置「点按接受」或「完全自动接受」；
+  - 全平台内置 **简体中文 / English** 双语支持。
+
+---
+
+## 快速上手
+
+1. **配对设备**　将手机与 Mac 连入同一局域网。点击 Mac 菜单栏「局域互传 → 添加设备」，用手机端扫码（或输入 IP + 8 位配对码 / 粘贴邀请码），一次配对 30 天内有效。
+2. **手机发往电脑**　在手机相册或文件管理器点「分享 → 局域互传」，点选在线电脑即可发送；需要改名或新建子目录归档时点开「重命名或分组存入」。
+3. **电脑发往手机**　在 Finder 中选中一个或多个文件，右键「服务 → 用局域互传发送」（或「共享 → 局域互传」，也可直接把文件拖入菜单栏弹窗的设备卡片），确认即发。
+4. **查收与导出**　Mac 端默认按日期保存在 `~/Downloads/LAN P2P/YYYY-MM-DD/`（含你指定的子分组目录）；手机端在底部 **「文件库」** 标签页按分类或搜索快速检索，点击即可用外部应用打开或导出到系统目录。
+
+---
+
+## 仓库架构
+
+```text
+lan-p2p/
+├── crates/
+│   ├── core/        # Rust TLS 1.3 传输内核、配对存储、目录归档与一次性后台上传通道
+│   ├── cli/         # 桌面守护进程与命令行直连工具 (lan-p2p)
+│   ├── mobile/      # 移动端跨平台控制与收发调度层
+│   ├── android/     # Android JNI 桥接库 (liblanp2p.so)
+│   └── ios/         # iOS C FFI 静态库 (liblanp2p_ios.a)
+├── macOS/           # SwiftUI 菜单栏应用 + Finder 服务 + macOS ShareExtension
+├── ios/             # SwiftUI iOS/iPadOS 客户端 + iOS ShareExtension
+├── android/         # Kotlin + Jetpack Compose Material 3 客户端 + VaultDocumentsProvider
+├── i18n/            # 多语言词典 (zh-Hans / en)
+├── design/          # 历代交互与视觉原型稿 (离线自包含 HTML)
+└── scripts/         # 原生库交叉编译、DMG 镜像压制与双端自动化回归脚本
+```
+
+---
 
 ## 命令行直连
 
-自动发现和逐设备审批由图形版提供。命令行 serve 仍为显式自动收件模式。仅需地址直连时，也可以在项目的 `lan-p2p/` 目录执行以下命令。把电脑局域网 IP 改为实际值。
+图形端负责 mDNS 自动发现、逐设备审批与文件库管理；仅需命令行直连时，可在 `lan-p2p/` 目录运行：
 
 ```sh
 ./target/release/lan-p2p serve --bind 192.168.1.8:47831 \
   --inbox "$HOME/Downloads/LAN P2P" --invite 192.168.1.8:47831
 ```
 
-另开终端管理设备。默认设备目录为 `~/.lan-p2p`，各命令也可以用 `--state DIR` 指向同一独立目录。
+另开终端管理配对与发送（默认状态目录为 `~/.lan-p2p`，也可用 `--state DIR` 指定独立目录）：
 
 ```sh
 ./target/release/lan-p2p invite 192.168.1.8:47831
@@ -38,21 +94,22 @@ Android 0.9.0 使用 Kotlin 和 Jetpack Compose Material 3。Mac 0.9.0 与 iOS 0
 ./target/release/lan-p2p revoke 0123456789ab
 ```
 
+---
+
 ## 源码构建
 
-在 Apple Silicon Mac 上准备 Xcode（当前验证环境为 27.3）、支持 Rust 2024 的稳定工具链、Android SDK 35、NDK 27.1.12297006 和 JDK 17。更新 Rust 代码后需重新执行原生库构建脚本，再运行 Gradle。脚本使用 `ANDROID_HOME` 与 `ANDROID_NDK_HOME`，在 macOS 默认查找 `~/Library/Android/sdk`。
+在 Apple Silicon Mac 上准备 Xcode（当前验证环境为 27.3）、支持 Rust 2024 的稳定工具链、Android SDK 35、NDK `27.1.12297006` 和 JDK 17。更新 Rust 代码后请先重新执行对应平台的原生库脚本。
+
+### macOS 与 Android
 
 ```sh
 ./scripts/build-swiftui.sh
 rustup target add aarch64-linux-android
 ./scripts/android-native.sh
 (cd android && ./gradlew :app:assembleDebug :app:lintDebug)
-./scripts/package-mac.sh
 ```
 
-### 单独生成 Mac 安装镜像
-
-在仓库根目录 `lan-p2p` 执行下面的命令。安装镜像只包含 Apple 芯片版应用和 Finder 安装入口，适用于 macOS 13 或更高版本。打包脚本使用单独的 Rust 输出目录，需要先缓存好 Cargo 依赖。
+生成 macOS DMG 安装镜像（支持通过 `LANP2P_MAC_SIGN_ID` 指定钥匙串签名证书指纹，缺省使用本地临时签名 `-`）：
 
 ```sh
 python3 -m venv target/dmg-tools
@@ -61,9 +118,7 @@ python3 -m pip install ds-store==1.3.4 mac-alias==2.2.4
 ./scripts/package-dmg.sh
 ```
 
-脚本在 `dist` 中生成压缩的 DMG 和 SHA-256 校验文件。构建时核对应用版本与内置传输端版本，检查权限和文件清单，并挂载成品验证拖拷后签名。使用本地临时签名，未做 Developer ID 签名或 Apple 公证。正式公开分发需另行完成[分发签名和公证](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution)。
-
-iOS 可单独构建。下列 `device` 命令只检查无签名构建，打包脚本生成模拟器应用和含 Rust 静态库的 Xcode 工程。真机安装请按 [iOS 说明](ios/README.md)配置签名。
+### iOS / iPadOS
 
 ```sh
 rustup target add aarch64-apple-ios aarch64-apple-ios-sim
@@ -73,61 +128,22 @@ rustup target add aarch64-apple-ios aarch64-apple-ios-sim
 python3 scripts/package-ios.py
 ```
 
-## 验证
+真机与分享扩展需配置个人团队与共享 `App Group`，详见 [iOS 构建与签名](ios/README.md)。
+
+---
+
+## 自动化验证与回归
 
 ```sh
 cargo fmt --all --check
 cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked
 ./android/test-pair-input.sh
-xcrun swiftc macOS/Sources/AddressHints.swift macOS/Tests/AddressHintTests.swift -o target/test-address-hints
-./target/test-address-hints
+xcrun swiftc -parse-as-library -swift-version 5 -target arm64-apple-macosx13.0 \
+  macOS/Sources/{Engine,HubModels,Hub,AddressHints,Bonjour,L10n}.swift macOS/Tests/HubTests.swift -o target/test-hub
+./target/test-hub
 ./target/release/lan-p2p self-test
 python3 scripts/test-large.py
 ```
 
-上述网络测试仅使用本机 TCP 回环。最后一项需要约 1.1 GiB 临时空间。依赖已缓存时可使用 `--frozen` 离线检查。
-
-此前已在 Android 16 的 REDMI Note 17 Pro 和 Mac 上验证失效地址恢复、证书认证和免重新配对。真机测试在应用内模拟了旧地址失效，未修改系统 Wi-Fi。iOS 使用 Bonjour 查找地址，也可在设备详情手动更新。传输中断后需要重发。
-
-在已安装的 Android 测试机上，可用 <code>ANDROID_SERIAL=设备序列号 ./android/test-open-with.sh</code> 验证打开和分享的系统候选。脚本只查询匹配规则，不读取文件内容。
-
-## 双端回归
-
-在无配对记录的 Android 15 ARM64 只读模拟器上安装 0.9.0，启动参数需包含 `-read-only -port 5576`。保留通知权限的初始状态，以便验证应用内接收提示。
-
-```sh
-python3 scripts/test-target-picker.py emulator-5576 --picker --screenshots dist/android-0.9.0-preview
-```
-
-脚本会创建两台临时桌面端，验证打开方式、系统分享、发送目标、后台发送、确认、拒绝、自动保存、重启以及收件权限互不影响。它只支持只读模拟器。`--picker` 额外通过 AOSP 系统文件选择器验证从设备卡片发起发送。`--screenshots` 只截取测试界面，跳过输入配对码和扫码页面。
-
-多文件分享回归请另起一个无配对记录的只读模拟器会话，安装相同 APK 后执行以下命令。它会临时安装一个独立的分享来源应用，使用五台本地测试电脑检查横向滑动和点按发送，验证来源应用恢复后两份私有文件仍能依次送达。
-
-```sh
-python3 scripts/test-popup-batch.py emulator-5576 --screenshots dist/android-0.9.0-preview
-```
-
-Mac 状态测试可在项目目录运行以下命令。
-
-```sh
-xcrun swiftc -parse-as-library -swift-version 5 -target arm64-apple-macosx13.0 macOS/Sources/{Hub,AddressHints,Bonjour}.swift macOS/Tests/HubTests.swift -o target/test-hub
-./target/test-hub
-```
-
-
-## 移动端大文件回归
-
-在独立的只读 Android 模拟器上通过 `python3 scripts/test-popup-large.py emulator-5576` 验证来源应用恢复、熄屏、延迟批准、前台服务生命周期与 256 MiB 文件校验。
-
-iOS 脚本需要 Xcode、Python 3.11 及以上、已编译的 CLI、iOS 静态库和模拟器应用。为每项测试使用独立的、已启动的 iOS 18 模拟器，名称以 `LanP2P-iOS09-` 开头。仅测试用模拟器执行这些脚本，测试会写入临时配对和模拟器共享容器。
-
-```sh
-python3 scripts/test-ios-ui.py "$SIM" --screenshots dist/ios-preview
-python3 scripts/test-ios-share.py "$SIM" --screenshots dist/ios-preview
-python3 scripts/test-ios-background.py "$SIM" --share-only --screenshots dist/ios-preview
-python3 scripts/test-ios-background.py "$SIM" --swipe --screenshots dist/ios-preview
-python3 scripts/test-ios-background.py "$SIM" --screenshots dist/ios-preview
-```
-
-最后一项通过系统分享扩展上传 256 MiB，临时暂停测试接收进程，等来源应用回到桌面后才继续。确认收件内容、回执、共享记录和暂存清理。系统后台能力和真机限制见 [iOS 说明](ios/README.md)。
+更多 Android 只读模拟器分享弹窗回归（`test-target-picker.py`、`test-popup-batch.py`、`test-popup-large.py`）与 iOS 256 MiB 后台分享回归（`test-ios-ui.py`、`test-ios-share.py`、`test-ios-background.py`）见 `scripts/` 目录及 [技术设计与验收](docs/TECHNICAL_DESIGN.md)。

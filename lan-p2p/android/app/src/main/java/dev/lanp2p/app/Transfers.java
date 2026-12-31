@@ -85,15 +85,24 @@ final class Transfers {
     }
 
     JSONObject send(String peerId, String address, Item item, String job) throws Exception {
+        return send(peerId, address, item, null, job);
+    }
+
+    JSONObject send(String peerId, String address, Item item, String customName, String job) throws Exception {
+        return send(peerId, address, item, customName, null, job);
+    }
+
+    JSONObject send(String peerId, String address, Item item, String customName, String folder, String job) throws Exception {
         if (peerId == null || !peerId.matches("[a-f0-9]{64}")) {
             throw new IOException("请重新选择接收设备");
         }
+        String finalName = (customName != null && !customName.trim().isEmpty()) ? customName.trim() : item.name();
         // Most providers return a regular file. Only spool pipes with no known size.
         try (ParcelFileDescriptor pfd = resolver.openFileDescriptor(item.uri(), "r")) {
             if (pfd == null) throw new IOException("文件不可读，请重新选择");
             long size = pfd.getStatSize();
             if (size < 0) size = item.size();
-            if (size >= 0) return sendFd(peerId, address, item.name(), size, pfd, job);
+            if (size >= 0) return sendFd(peerId, address, finalName, folder, size, pfd, job);
 
             File tmp = File.createTempFile("outgoing-", ".part", cache);
             try {
@@ -102,7 +111,7 @@ final class Transfers {
                 }
                 try (ParcelFileDescriptor exact = ParcelFileDescriptor.open(tmp,
                         ParcelFileDescriptor.MODE_READ_ONLY)) {
-                    return sendFd(peerId, address, item.name(), tmp.length(), exact, job);
+                    return sendFd(peerId, address, finalName, folder, tmp.length(), exact, job);
                 }
             } finally {
                 tmp.delete();
@@ -110,11 +119,27 @@ final class Transfers {
         }
     }
 
-    private JSONObject sendFd(String peerId, String address, String name, long size,
+    JSONObject sendLocalFile(String peerId, String address, File file, String customName, String job) throws Exception {
+        if (peerId == null || !peerId.matches("[a-f0-9]{64}")) {
+            throw new IOException("请重新选择接收设备");
+        }
+        if (file == null || !file.isFile()) {
+            throw new IOException("文件不存在或已移除");
+        }
+        String finalName = (customName != null && !customName.trim().isEmpty()) ? customName.trim() : file.getName();
+        try (ParcelFileDescriptor pfd = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)) {
+            return sendFd(peerId, address, finalName, null, file.length(), pfd, job);
+        }
+    }
+
+    private JSONObject sendFd(String peerId, String address, String name, String folder, long size,
                               ParcelFileDescriptor pfd, String job)
             throws Exception {
         JSONObject request = new JSONObject().put("op", "send").put("address", address).put("job", job)
                 .put("peerId", peerId).put("name", name).put("size", size);
+        if (folder != null && !folder.trim().isEmpty()) {
+            request.put("folder", folder.trim());
+        }
         // This transfers ownership to Rust. No Java reads or closes on the detached FD.
         return call(request, pfd);
     }
@@ -126,11 +151,15 @@ final class Transfers {
     }
 
     File receive(String peerId, String address, String offerId, String job) throws Exception {
-        Files.createDirectories(incoming.toPath());
+        return receiveTo(peerId, address, offerId, job, incoming);
+    }
+
+    File receiveTo(String peerId, String address, String offerId, String job, File targetDir) throws Exception {
+        Files.createDirectories(targetDir.toPath());
         JSONObject res = call(new JSONObject().put("op", "receive").put("address", address)
-                .put("peerId", peerId).put("offerId", offerId).put("job", job).put("dir", incoming.getAbsolutePath()));
+                .put("peerId", peerId).put("offerId", offerId).put("job", job).put("dir", targetDir.getAbsolutePath()));
         File received = new File(res.getString("path")).getCanonicalFile();
-        if (!incoming.getCanonicalFile().equals(received.getParentFile()) || !received.isFile()) {
+        if (!targetDir.getCanonicalFile().equals(received.getParentFile()) || !received.isFile()) {
             throw new IOException("接收文件路径无效");
         }
         return received;

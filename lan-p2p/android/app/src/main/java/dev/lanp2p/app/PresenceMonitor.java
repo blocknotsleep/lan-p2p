@@ -1,5 +1,6 @@
 package dev.lanp2p.app;
 
+import android.content.Context;
 import android.net.nsd.NsdManager;
 import android.os.Handler;
 import android.os.Looper;
@@ -18,7 +19,7 @@ import java.util.function.BiConsumer;
 /** Lifecycle and mutable state live on the main thread. Ping never queues behind file I/O. */
 final class PresenceMonitor {
     enum State { ONLINE, PENDING, SEARCHING, OFFLINE, EXPIRED, DENIED }
-    record Offer(String id, String name, long size) {}
+    record Offer(String id, String name, long size, String folder) {}
     private record Probe(State state, Offer offer) {}
     private Offer offer;
 
@@ -31,7 +32,9 @@ final class PresenceMonitor {
     private final Runnable endWindow = this::stopHints;
     private final Runnable poll = () -> ping(this.address);
     private final Transfers transfers;
+    private final Context app;
     private final BiConsumer<State, String> render;
+    private final Runnable onPeerNameChanged;
     private final NsdManager manager;
     private final Map<String, Long> failed = new HashMap<>();
     private ComputerSearch search;
@@ -47,16 +50,23 @@ final class PresenceMonitor {
     private long retryMs;
 
     PresenceMonitor(Transfers transfers, NsdManager manager, BiConsumer<State, String> render) {
-        this(transfers, manager, null, Executors.newSingleThreadExecutor(), render);
+        this(null, transfers, manager, null, Executors.newSingleThreadExecutor(), render, () -> {});
     }
 
     PresenceMonitor(Transfers transfers, NsdManager manager, String peerId,
                     ExecutorService network, BiConsumer<State, String> render) {
+        this(null, transfers, manager, peerId, network, render, () -> {});
+    }
+
+    PresenceMonitor(Context app, Transfers transfers, NsdManager manager, String peerId,
+                    ExecutorService network, BiConsumer<State, String> render, Runnable onPeerNameChanged) {
+        this.app = app;
         this.transfers = transfers;
         this.manager = manager;
         this.render = render;
         this.peerId = peerId;
         this.network = network;
+        this.onPeerNameChanged = onPeerNameChanged;
     }
 
     void start(String host, long expires, String peerTag) {
@@ -201,10 +211,16 @@ final class PresenceMonitor {
         try {
             JSONObject request = new JSONObject().put("op", "ping").put("address", host);
             if (peerId != null) request.put("peerId", peerId);
+            if (app != null) request.put("name", LocalDeviceName.current(app));
             JSONObject result = transfers.call(request);
+            if (result.has("peerName") && onPeerNameChanged != null) {
+                ui.post(onPeerNameChanged);
+            }
             JSONObject meta = result.optJSONObject("offer");
+            String rawFolder = meta == null ? "" : meta.optString("folder", "").trim();
             Offer pending = meta == null ? null :
-                    new Offer(meta.getString("id"), meta.getString("name"), meta.getLong("size"));
+                    new Offer(meta.getString("id"), meta.getString("name"), meta.getLong("size"),
+                            rawFolder.isEmpty() ? null : rawFolder);
             State state = switch (result.getString("state")) {
                 case "expired" -> State.EXPIRED;
                 case "denied" -> State.DENIED;

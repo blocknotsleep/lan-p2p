@@ -56,7 +56,6 @@ final class Hub: ObservableObject {
     @Published var error: String?
     @Published var pairing = false
     @Published var sheet: Sheet?
-    @Published var preview: URL?
 
     private var active = false
     private var polling: Task<Void, Never>?
@@ -80,7 +79,6 @@ final class Hub: ObservableObject {
         active = enabled
         polling?.cancel()
         if !enabled {
-            online.removeAll()
             return
         }
         polling = Task {
@@ -148,7 +146,7 @@ final class Hub: ObservableObject {
         defer { pairing = false }
         do {
             var values = fields
-            values["name"] = UIDevice.current.model
+            values["name"] = LocalDeviceName.current
             try await Native.call(operation, values)
             sheet = nil
             await reload()
@@ -197,17 +195,24 @@ final class Hub: ObservableObject {
                 let reply = result?.reply
                 let decision = response.removeValue(forKey: peer.id)
                 guard let reply, reply.state == "online" else {
-                    if reply?.state == "denied" || reply?.state == "expired" { denied.insert(peer.id) }
-                    online.remove(peer.id)
+                    if reply?.state == "denied" || reply?.state == "expired" {
+                        if !denied.contains(peer.id) { denied.insert(peer.id) }
+                    }
+                    if online.contains(peer.id) { online.remove(peer.id) }
                     removePending(peer: peer.id)
                     if decision != nil { error = "无法验证文件请求，请检查发送方是否在线" }
                     return
                 }
-                online.insert(peer.id)
-                denied.remove(peer.id)
+                if !online.contains(peer.id) { online.insert(peer.id) }
+                if denied.contains(peer.id) { denied.remove(peer.id) }
                 if let newAddress = result?.device.address, newAddress != peer.address,
                    let idx = peers.firstIndex(where: { $0.id == peer.id }) {
                     peers[idx].address = newAddress
+                }
+                if reply.peerName != nil {
+                    if let updated = try? await Native.call("peers").peers {
+                        peers = updated
+                    }
                 }
                 if let decision, decision.offer != reply.offer?.id {
                     error = "这份请求已过期或被替换"
@@ -249,7 +254,7 @@ final class Hub: ObservableObject {
         poll()
     }
 
-    func resolve(_ request: Incoming, accept: Bool) {
+    func resolve(_ request: Incoming, accept: Bool, subfolder: String? = nil) {
         guard let peer = peers.first(where: { $0.id == request.peer }),
               !peer.expired, consumed[peer.id] != request.id else { return }
         consumed[peer.id] = request.id
@@ -264,7 +269,10 @@ final class Hub: ObservableObject {
         }
         let job = Transfer(filename: request.offer.name, peer: peer.id, sender: name(peer),
                            receiving: true, size: request.offer.size)
-        transfer(job, fields: fields, file: nil)
+        let effectiveFolder = (subfolder?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false)
+            ? subfolder?.trimmingCharacters(in: .whitespacesAndNewlines)
+            : request.offer.folder
+        transfer(job, fields: fields, file: nil, subfolder: effectiveFolder)
     }
 
     func send(_ item: Outgoing, allowSystemUpload: Bool = true) {
@@ -273,10 +281,11 @@ final class Hub: ObservableObject {
             error = "设备不在线，请重新选择"
             return
         }
-        let job = Transfer(filename:item.file.lastPathComponent, peer:peer.id, sender:name(peer),
-                           receiving:false, size:item.size)
+        let displayName = item.customName ?? item.file.lastPathComponent
+        let job = Transfer(filename: displayName, peer: peer.id, sender: name(peer),
+                           receiving: false, size: item.size)
         let useSystem = allowSystemUpload && Native.sharedAvailable && item.size >= BackgroundUpload.threshold
-        transfer(job, fields:["peerId":peer.id,"address":peer.address], file:item.file,media:item.media,
+        transfer(job, fields: ["peerId": peer.id, "address": peer.address], file: item.file, media: item.media,
                  systemPeer: useSystem ? peer : nil)
         page = .transfers
     }
@@ -292,7 +301,7 @@ final class Hub: ObservableObject {
     }
 
     private func transfer(_ job: Transfer, fields: [String:String], file: URL?, media: PickedMedia? = nil,
-                          systemPeer: Device? = nil) {
+                          systemPeer: Device? = nil, subfolder: String? = nil) {
         tasks.insert(job, at:0)
         let id = job.id
         tasks[0].preparing = systemPeer != nil
@@ -315,11 +324,21 @@ final class Hub: ObservableObject {
             defer { if granted { file?.stopAccessingSecurityScopedResource() } }
             var body = fields
             body["job"] = id
+            var targetDir = Native.inbox
             if let file {
                 body["name"] = job.filename
                 body["path"] = file.path
             } else {
-                body["dir"] = Native.inbox.path
+                do {
+                    targetDir = try Native.inboxDirectory(subfolder: subfolder)
+                    body["dir"] = targetDir.path
+                } catch {
+                    if let idx = tasks.firstIndex(where: { $0.id == id }) {
+                        tasks[idx].finished = true
+                        tasks[idx].failure = error.localizedDescription
+                    }
+                    return
+                }
             }
             do {
                 if let systemPeer, let file {
@@ -342,6 +361,8 @@ final class Hub: ObservableObject {
                 tasks[idx].size = reply.size ?? job.size
                 if job.receiving, let filename = reply.name {
                     tasks[idx].filename = filename
+                    let savedURL = targetDir.appendingPathComponent(filename)
+                    VaultIndex.shared.record(url: savedURL, sender: job.sender)
                     refreshFiles()
                     if notifications { InboxNotifications.completed(filename, from:job.sender) }
                 }

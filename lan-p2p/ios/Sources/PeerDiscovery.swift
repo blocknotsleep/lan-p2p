@@ -7,7 +7,7 @@ enum PeerDiscovery {
     @MainActor
     static func probe(_ peer: Device) async -> (device: Device, reply: Reply)? {
         guard !Task.isCancelled, !peer.expired else { return nil }
-        if let reply = try? await Native.call("ping", ["peerId": peer.id, "address": peer.address]) {
+        if let reply = try? await Native.call("ping", ["peerId": peer.id, "address": peer.address, "name": LocalDeviceName.current]) {
             // A terminal rejection or expiry must not trigger another search.
             guard !Task.isCancelled else { return nil }
             return (peer, reply)
@@ -20,7 +20,7 @@ enum PeerDiscovery {
         defer { search.stop() }
         for await address in search.candidates() {
             guard !Task.isCancelled, !peer.expired, search.isSearching else { return nil }
-            guard let reply = try? await Native.call("ping", ["peerId": peer.id, "address": address]) else {
+            guard let reply = try? await Native.call("ping", ["peerId": peer.id, "address": address, "name": LocalDeviceName.current]) else {
                 continue
             }
             guard !Task.isCancelled else { return nil }

@@ -53,6 +53,10 @@ pub(crate) struct Offer {
     pub path: PathBuf,
     pub size: u64,
     pub modified: SystemTime,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub display_name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub folder: Option<String>,
     // 旧版未确认的任务不能被新版自动领取。
     #[serde(default)]
     nonce: [u8; 32],
@@ -67,6 +71,8 @@ pub struct Pending {
     pub id: String,
     pub name: String,
     pub size: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub folder: Option<String>,
 }
 
 impl Pending {
@@ -94,12 +100,20 @@ impl Offer {
             && (self.created..self.created.saturating_add(OFFER_SECONDS)).contains(&time)
     }
 
+    pub(crate) fn file_name(&self) -> Option<String> {
+        if let Some(custom) = &self.display_name {
+            return Some(custom.clone());
+        }
+        self.path.file_name()?.to_str().map(str::to_owned)
+    }
+
     fn pending(&self) -> Option<Pending> {
-        let name = self.path.file_name()?.to_str()?.to_owned();
+        let name = self.file_name()?;
         Some(Pending {
             id: Pending::request_id(&self.nonce, &name, self.size),
             name,
             size: self.size,
+            folder: self.folder.clone(),
         })
     }
 
@@ -390,6 +404,25 @@ impl Node {
         self.registry(false, |r| Ok(std::mem::take(&mut r.peers)))
     }
 
+    /// 心跳同步对端自报的原名；不覆盖本地手工备注 `nickname`。
+    pub fn update_peer_name(&self, peer: &Peer, name: &str) -> Result<bool> {
+        let name = name.trim();
+        Self::validate_name(name)?;
+        if peer.name == name {
+            return Ok(false);
+        }
+        self.registry(true, |r| {
+            let Some(current) = r.peers.iter_mut().find(|p| p.generation == peer.generation) else {
+                return Ok(false);
+            };
+            if current.name == name {
+                return Ok(false);
+            }
+            current.name = name.to_owned();
+            Ok(true)
+        })
+    }
+
     pub fn set_preferences(&self, id: &str, nickname: &str, auto_accept: bool) -> Result<()> {
         let nickname = nickname.trim();
         if !nickname.is_empty() {
@@ -520,22 +553,60 @@ impl Node {
     }
 
     pub fn offer(&self, id: &str, path: &Path) -> Result<()> {
+        self.offer_named(id, path, None)
+    }
+
+    pub fn offer_named(&self, id: &str, path: &Path, custom_name: Option<&str>) -> Result<()> {
+        self.offer_in_folder(id, path, custom_name, None)
+    }
+
+    pub fn offer_in_folder(
+        &self,
+        id: &str,
+        path: &Path,
+        custom_name: Option<&str>,
+        folder: Option<&str>,
+    ) -> Result<()> {
         let path = path.canonicalize()?;
         self.check_export(&path)?;
         let meta = path.metadata()?;
         ensure!(meta.is_file(), "请选择普通文件");
-        let name = path
-            .file_name()
-            .and_then(|s| s.to_str())
-            .context("文件名无效")?;
-        ensure!(
-            crate::delivery::valid_offer_name(name),
-            "文件名不适合跨平台保存，请改名后重试"
-        );
+        let display_name = match custom_name.map(str::trim).filter(|s| !s.is_empty()) {
+            Some(custom) => {
+                ensure!(
+                    crate::delivery::valid_offer_name(custom),
+                    "文件名不适合跨平台保存，请改名后重试"
+                );
+                Some(custom.to_owned())
+            }
+            None => {
+                let name = path
+                    .file_name()
+                    .and_then(|s| s.to_str())
+                    .context("文件名无效")?;
+                ensure!(
+                    crate::delivery::valid_offer_name(name),
+                    "文件名不适合跨平台保存，请改名后重试"
+                );
+                None
+            }
+        };
+        let clean_folder = match folder.map(str::trim).filter(|s| !s.is_empty()) {
+            Some(f) => {
+                ensure!(
+                    crate::delivery::valid_offer_name(f),
+                    "分组文件夹名称不适合跨平台保存，请改名后重试"
+                );
+                Some(f.to_owned())
+            }
+            None => None,
+        };
         let offer = Offer {
             path,
             size: meta.len(),
             modified: meta.modified()?,
+            display_name,
+            folder: clean_folder,
             nonce: random()?,
             created: now()?,
         };
@@ -692,6 +763,64 @@ mod tests {
         );
         assert!(host.peers()?.is_empty());
         assert!(host.reserve_code().is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn custom_offer_name_and_peer_rename_and_subfolder() -> Result<()> {
+        let root = tempfile::tempdir()?;
+        let host = Node::open(&root.path().join("desktop"))?;
+        let phone = Identity::generate()?;
+        let peer = host.register(phone.cert, "iPhone", String::new(), None)?;
+        host.set_preferences(&peer.id, "主力机", false)?;
+
+        // Heartbeat rename updates peer.name without clobbering nickname.
+        assert!(host.update_peer_name(&peer, "瀚文的 iPhone 13 Pro")?);
+        let updated = host.peers()?.into_iter().find(|p| p.id == peer.id).unwrap();
+        assert_eq!(updated.name, "瀚文的 iPhone 13 Pro");
+        assert_eq!(updated.nickname, "主力机");
+        assert!(!host.update_peer_name(&updated, "瀚文的 iPhone 13 Pro")?);
+
+        // Custom display name for single-file offer matches Pending ID.
+        let file = root.path().join("Screenshot_001.png");
+        fs::write(&file, b"png-bytes")?;
+        host.offer_named(&peer.id, &file, Some("支付页Bug.png"))?;
+        let pending = host
+            .peers()?
+            .into_iter()
+            .find(|p| p.id == peer.id)
+            .unwrap()
+            .pending_info()
+            .unwrap();
+        assert_eq!(pending.name, "支付页Bug.png");
+        assert!(pending.folder.is_none());
+        assert!(Pending::matches(&pending.id, "支付页Bug.png", 9));
+        assert!(host.offer_named(&peer.id, &file, Some("../evil.png")).is_err());
+
+        // Offer with safe group folder propagates folder in Pending and rejects traversal.
+        host.offer_in_folder(&peer.id, &file, Some("走查_01.png"), Some("设计评审"))?;
+        let grouped = host
+            .peers()?
+            .into_iter()
+            .find(|p| p.id == peer.id)
+            .unwrap()
+            .pending_info()
+            .unwrap();
+        assert_eq!(grouped.name, "走查_01.png");
+        assert_eq!(grouped.folder.as_deref(), Some("设计评审"));
+        assert!(Pending::matches(&grouped.id, "走查_01.png", 9));
+        assert!(host.offer_in_folder(&peer.id, &file, None, Some("../evil")).is_err());
+        assert!(host.offer_in_folder(&peer.id, &file, None, Some("a/b")).is_err());
+        assert!(host.offer_in_folder(&peer.id, &file, None, Some(".hidden")).is_err());
+
+        // Safe subfolder creation under today's folder.
+        let inbox = root.path().join("inbox");
+        let sub = host.upload_dir_named(&inbox, Some("设计评审"))?;
+        assert_eq!(sub.file_name().and_then(|s| s.to_str()), Some("设计评审"));
+        assert!(sub.is_dir());
+        assert!(host.upload_dir_named(&inbox, Some("../escape")).is_err());
+        assert!(host.upload_dir_named(&inbox, Some("a/b")).is_err());
+        assert!(host.upload_dir_named(&inbox, Some(".hidden")).is_err());
         Ok(())
     }
 }

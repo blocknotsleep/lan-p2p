@@ -3,19 +3,23 @@ import SwiftUI
 struct Presence: View {
     let device: Device
     let online: Bool
+    @ObservedObject private var l10n = L10n.shared
     var body: some View {
-        HStack(spacing: 6) {
-            Circle().fill(online ? Color(rgb:0x16af79) : Color(rgb:0xadb6b3)).frame(width:7,height:7)
-            Text(device.expired ? "授权已到期" : online ? "在线" : "离线")
-                .font(.system(size:12))
+        HStack(spacing: 5) {
+            Circle().fill(online ? Color.online : Color.secondary.opacity(0.45)).frame(width: 6, height: 6)
+            Text(device.expired ? l10n.t("授权已到期", "Expired") : online ? l10n.t("局域网在线", "Online") : l10n.t("离线", "Offline"))
+                .font(.system(size: 11))
         }
-        .foregroundStyle(online ? Color(rgb:0x337263) : Color.muted)
+        .foregroundStyle(online ? Color.secondary : Color.secondary.opacity(0.8))
     }
 }
 
-struct Tile: View {
+/// Compact 48px-style device row supporting one-click send, drag-and-drop, and inline details.
+struct DeviceRow: View {
     @ObservedObject var hub: Hub
+    @ObservedObject private var l10n = L10n.shared
     let device: Device
+    let onDetail: () -> Void
     @State private var hovering = false
     @State private var targeted = false
     private var online: Bool { hub.isOnline(device) }
@@ -24,57 +28,91 @@ struct Tile: View {
         device.pending ?? hub.outgoing[device.id]?.file.lastPathComponent
     }
 
+    private var hasPendingDrop: Bool { !hub.pendingDropURLs.isEmpty && online }
+
     var body: some View {
-        ZStack(alignment: .topTrailing) {
-            Button { hub.select(device) } label: {
-                VStack(spacing:0) {
-                    Phone(tone:device.tintIndex)
-                        .saturation(online ? 1 : 0.22).opacity(online ? 1 : 0.66)
-                    Text(hub.title(device)).font(.system(size:15,weight:.semibold))
-                        .foregroundStyle(online ? Color.ink : Color.muted)
-                        .lineLimit(1).truncationMode(.middle).padding(.top,11)
-                    if let work {
-                        HStack(spacing:6) {
-                            Text(work.sending ? "发送" : "接收")
-                            ProgressView(value:work.fraction).progressViewStyle(.linear)
-                            Text("\(Int(work.fraction*100))%").monospacedDigit()
+        HStack(spacing: 10) {
+            Button {
+                if online { hub.pickAndSend(device) } else { onDetail() }
+            } label: {
+                HStack(spacing: 10) {
+                    DeviceGlyph(name: hub.title(device), online: online)
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 5) {
+                            Text(hub.title(device))
+                                .font(.system(size: 13, weight: .medium))
+                                .foregroundStyle(online ? Color.primary : Color.secondary)
+                                .lineLimit(1).truncationMode(.middle)
+                            if device.autoAccept && online {
+                                Text(l10n.t("自动接收", "Auto"))
+                                    .font(.system(size: 10, weight: .semibold))
+                                    .foregroundStyle(Color.online)
+                                    .padding(.horizontal, 5).padding(.vertical, 1)
+                                    .background(Color.online.opacity(0.13), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+                            }
                         }
-                        .font(.caption).foregroundStyle(Color.brand).padding(.horizontal,10)
-                        .padding(.top,7)
-                    } else if let filename = pending {
-                        Label("等待对方接受",systemImage:"clock")
-                            .font(.system(size:12)).foregroundStyle(Color.amber)
-                            .padding(.top,5).help(filename)
-                    } else if hub.submitting?.peer == device.id {
-                        Text("正在请求…").font(.caption).foregroundStyle(Color.muted).padding(.top,5)
-                    } else {
-                        Presence(device:device,online:online).padding(.top,5)
+                        if let work {
+                            HStack(spacing: 6) {
+                                ProgressView(value: work.fraction).progressViewStyle(.linear).tint(Color.brand)
+                                Text("\(Int(work.fraction * 100))%").font(.system(size: 10)).monospacedDigit().foregroundStyle(Color.brand)
+                            }
+                        } else if let filename = pending {
+                            Text(l10n.t("等待对方接受 · \(filename)", "Waiting · \(filename)"))
+                                .font(.system(size: 11)).foregroundStyle(Color.amber)
+                                .lineLimit(1).truncationMode(.middle)
+                        } else if hub.submitting?.peer == device.id {
+                            Text(l10n.t("正在请求…", "Requesting…")).font(.system(size: 11)).foregroundStyle(Color.secondary)
+                        } else if targeted {
+                            Text(l10n.t("松开立即发送", "Drop to send")).font(.system(size: 11, weight: .medium)).foregroundStyle(Color.brand)
+                        } else {
+                            let status = device.expired ? l10n.t("授权已到期", "Expired") : online ? l10n.t("局域网在线", "Online") : l10n.t("离线", "Offline")
+                            let sub = (!device.nickname.isEmpty && device.nickname != device.name)
+                                ? "\(status) · " + l10n.t("原名：\(device.name)", "Orig: \(device.name)")
+                                : status
+                            Text(sub)
+                                .font(.system(size: 11)).foregroundStyle(Color.secondary)
+                                .lineLimit(1).truncationMode(.middle)
+                        }
                     }
+                    Spacer(minLength: 0)
                 }
-                .padding(.horizontal,12)
-                .frame(maxWidth:.infinity,minHeight:171,maxHeight:171)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel(hub.title(device))
             .accessibilityHint("传输文件")
-            Button { hub.panel = .details(device.id) } label: {
-                Image(systemName:"ellipsis").font(.system(size:15,weight:.semibold))
-                    .frame(width:32,height:32).contentShape(Circle())
+
+            if online && (hovering || targeted || hasPendingDrop) && work == nil {
+                Button(hasPendingDrop ? l10n.t("轻点发送", "Send Here") : l10n.t("发送", "Send")) { hub.pickAndSend(device) }
+                    .font(.system(size: 11.5, weight: .medium))
+                    .padding(.horizontal, 9).frame(height: 24)
+                    .background(Color.brand.opacity(hasPendingDrop ? 0.18 : 0.12), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    .foregroundStyle(Color.brand)
+                    .buttonStyle(.plain)
             }
-            .padding(.top,7).padding(.trailing,8)
-            .buttonStyle(.plain).foregroundStyle(Color.muted)
+
+            Button(action: onDetail) {
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(Color.secondary.opacity(0.7))
+                    .frame(width: 24, height: 24)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
             .accessibilityLabel("设备详情 · \(hub.title(device))")
             .help("设备详情")
         }
-        .background(targeted ? Color.mist : hovering ? Color(rgb:0xf3fbf7) : Color.white)
-        .clipShape(RoundedRectangle(cornerRadius:16))
-        .overlay(RoundedRectangle(cornerRadius:16).strokeBorder(
-            (hovering || targeted) ? Color(rgb:0x68b09c) : Color.subtle,
-            lineWidth: targeted ? 2 : hovering ? 1.4 : 1).allowsHitTesting(false))
-        .shadow(color:.black.opacity(0.02),radius:3,y:2)
+        .padding(.horizontal, 10).padding(.vertical, 8)
+        .background(targeted ? Color.mist : hasPendingDrop ? Color.brand.opacity(0.06) : hovering ? Color.primary.opacity(0.04) : Color.clear)
+        .overlay(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .strokeBorder(targeted ? Color.brand : Color.clear, style: StrokeStyle(lineWidth: 1.5, dash: [4]))
+                .padding(2)
+                .allowsHitTesting(false)
+        )
+        .opacity(online ? 1 : 0.62)
         .onHover { hovering = $0 }
-        .dropDestination(for:URL.self) { urls, _ in hub.drop(device, urls) }
+        .dropDestination(for: URL.self) { urls, _ in hub.sendImmediately(urls, to: device) }
             isTargeted: { targeted = $0 }
     }
 }
@@ -82,29 +120,37 @@ struct Tile: View {
 struct FileRow: View {
     let name: String
     let note: String
+    var compact = false
     private var kind: (String, Color) {
-        switch URL(fileURLWithPath:name).pathExtension.lowercased() {
+        switch URL(fileURLWithPath: name).pathExtension.lowercased() {
         case "mov", "mp4", "webm", "mkv", "m4v": return ("play.fill", .brand)
         case "zip", "7z", "rar", "tar", "gz": return ("archivebox.fill", .amber)
-        case "jpg", "jpeg", "png", "heic", "gif", "webp": return ("photo.fill", .blue)
-        case "apk", "ipa": return ("square.grid.2x2.fill", .brand)
-        default: return ("doc.fill", .indigo)
+        case "jpg", "jpeg", "png", "heic", "gif", "webp": return ("photo.fill", .online)
+        case "apk", "ipa": return ("shippingbox.fill", .amber)
+        default: return ("doc.fill", .brand)
         }
     }
 
     var body: some View {
-        HStack(spacing: 12) {
-            Image(systemName:kind.0).font(.system(size:18,weight:.medium))
-                .foregroundStyle(kind.1).frame(width:42,height:42)
-                .background(kind.1.opacity(0.10), in: RoundedRectangle(cornerRadius:10))
+        HStack(spacing: 10) {
+            let iconSize: CGFloat = compact ? 28 : 34
+            Image(systemName: kind.0)
+                .font(.system(size: compact ? 12 : 14, weight: .medium))
+                .foregroundStyle(kind.1)
+                .frame(width: iconSize, height: iconSize)
+                .background(kind.1.opacity(0.12), in: RoundedRectangle(cornerRadius: compact ? 7 : 8.5, style: .continuous))
                 .accessibilityHidden(true)
-            VStack(alignment:.leading,spacing:4) {
-                Text(name).font(.system(size:14,weight:.medium)).foregroundStyle(Color.ink)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(name)
+                    .font(.system(size: compact ? 12 : 13, weight: .medium))
+                    .foregroundStyle(Color.primary)
                     .lineLimit(1).truncationMode(.middle).help(name)
-                Text(note).font(.system(size:12)).foregroundStyle(Color.muted)
-                    .lineLimit(2).truncationMode(.middle).help(note)
+                Text(note)
+                    .font(.system(size: 11))
+                    .foregroundStyle(Color.secondary)
+                    .lineLimit(1).truncationMode(.middle).help(note)
             }
-            Spacer(minLength:0)
+            Spacer(minLength: 0)
         }
     }
 }
@@ -113,48 +159,37 @@ struct RecordRow: View {
     @ObservedObject var hub: Hub
     let entry: Entry
     var compact = false
+    @State private var hovering = false
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        HStack {
-            FileRow(name:entry.name, note:entry.note + " · "
-                + entry.date.formatted(date:.omitted,time:.shortened))
+        HStack(spacing: 8) {
+            FileRow(name: entry.name, note: entry.note + " · "
+                + entry.date.formatted(date: .omitted, time: .shortened), compact: compact)
             if let path = entry.path {
                 Button {
-                    NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath:path)])
+                    NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
                 } label: {
-                    if compact { Image(systemName:"folder") }
-                    else { Label("在 Finder 中显示",systemImage:"folder") }
+                    Text("Finder")
+                        .font(.system(size: 11, weight: .medium))
+                        .padding(.horizontal, 7).padding(.vertical, 3)
+                        .background(Color.brand.opacity(0.10), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
                 }
                 .buttonStyle(.plain).foregroundStyle(Color.brand)
+                .opacity(hovering || !compact ? 1 : 0.7)
                 .help("在 Finder 中显示")
             } else if let retry = entry.retry {
-                Button("重新发送") {
+                Button("重发") {
                     if compact { dismiss() }
-                    hub.prepare(retry.file, for:retry.peer)
-                }.buttonStyle(.plain).foregroundStyle(Color.brand)
+                    hub.prepare(retry.file, for: retry.peer)
+                }
+                .font(.system(size: 11, weight: .medium))
+                .buttonStyle(.plain).foregroundStyle(Color.brand)
             }
         }
-    }
-}
-
-struct History: View {
-    @ObservedObject var hub: Hub
-
-    var body: some View {
-        VStack(alignment:.leading,spacing:14) {
-            Text("本次传输记录").font(.headline)
-            if hub.entries.isEmpty {
-                Text("暂无记录").foregroundStyle(Color.muted).frame(height:52)
-            } else {
-                ScrollView {
-                    LazyVStack(spacing:12) {
-                        ForEach(hub.entries) { entry in
-                            RecordRow(hub:hub,entry:entry,compact:true)
-                        }
-                    }
-                }.frame(height:min(300,CGFloat(hub.entries.count)*62))
-            }
-        }.padding(18).frame(width:380,alignment:.leading)
+        .padding(.horizontal, compact ? 10 : 0)
+        .padding(.vertical, compact ? 7 : 0)
+        .background(compact && hovering ? Color.primary.opacity(0.04) : Color.clear)
+        .onHover { hovering = $0 }
     }
 }

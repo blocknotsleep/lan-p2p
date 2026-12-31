@@ -37,6 +37,8 @@ enum Request {
         peer_id: Option<String>,
         #[serde(default)]
         address: String,
+        #[serde(default)]
+        name: Option<String>,
     },
     Forget,
     Preferences {
@@ -69,6 +71,8 @@ enum Request {
         name: String,
         size: u64,
         sha256: String,
+        #[serde(default)]
+        folder: Option<String>,
     },
     Send {
         job: Option<String>,
@@ -78,6 +82,8 @@ enum Request {
         address: String,
         name: String,
         size: u64,
+        #[serde(default)]
+        folder: Option<String>,
     },
     Receive {
         job: Option<String>,
@@ -153,12 +159,28 @@ pub fn dispatch(
             code,
             name,
         } => status(Some(node.pair_code(address.trim(), &code, &name)?)),
-        Request::Ping { peer_id, address } => {
+        Request::Ping {
+            peer_id,
+            address,
+            name,
+        } => {
             let res = if let Some(id) = peer_id {
-                node.poll_peer(&id, address.trim()).map(|pending| {
-                    let offer = pending.map(|p| json!({"id":p.id,"name":p.name,"size":p.size}));
-                    json!({"state":"online","pending":offer.is_some(),"offer":offer})
-                })
+                node.poll_peer_named(&id, address.trim(), name.as_deref())
+                    .map(|(pending, peer_name)| {
+                        let offer = pending.map(|p| {
+                            let mut obj = json!({"id":p.id,"name":p.name,"size":p.size});
+                            if let Some(folder) = p.folder {
+                                obj["folder"] = json!(folder);
+                            }
+                            obj
+                        });
+                        let mut value =
+                            json!({"state":"online","pending":offer.is_some(),"offer":offer});
+                        if let Some(peer_name) = peer_name {
+                            value["peerName"] = json!(peer_name);
+                        }
+                        value
+                    })
             } else {
                 node.ping(address.trim())
                     .map(|pending| json!({"state":"online","pending":pending}))
@@ -206,14 +228,16 @@ pub fn dispatch(
             name,
             size,
             sha256,
+            folder,
         } => {
             let job = jobs::Job::start(Some(job))?;
-            serde_json::to_value(node.reserve_upload(
+            serde_json::to_value(node.reserve_upload_in_folder(
                 &peer_id,
                 address.trim(),
                 &name,
                 size,
                 &sha256,
+                folder.as_deref(),
                 &mut || job.check(),
             )?)?
         }
@@ -223,15 +247,17 @@ pub fn dispatch(
             address,
             name,
             size,
+            folder,
         } => {
             let mut file = input.context("无法读取所选文件")?;
             let job = jobs::Job::start(job)?;
-            serde_json::to_value(node.send_checked(
+            serde_json::to_value(node.send_checked_in_folder(
                 peer_id.as_deref(),
                 address.trim(),
                 &mut file,
                 &name,
                 size,
+                folder.as_deref(),
                 progress,
                 &mut || job.check(),
             )?)?

@@ -36,16 +36,24 @@ engine="$CARGO_TARGET_DIR/release/lan-p2p"
 test "$("$engine" --version)" = "lan-p2p $version"
 app="$work/$name.app"
 contents="$app/Contents"
-mkdir -p "$contents"/{MacOS,Helpers,Resources} "$work/AppIcon.iconset"
+appex="$contents/PlugIns/LanP2PShare.appex"
+sign_id="${LANP2P_MAC_SIGN_ID:--}"
+mkdir -p "$contents"/{MacOS,Helpers,Resources} "$appex/Contents"/{MacOS,Resources} "$work/AppIcon.iconset"
 xcrun swiftc -parse-as-library -swift-version 5 -O -target arm64-apple-macosx13.0 \
     -module-cache-path "$PWD/target/swift-modules" macOS/Sources/*.swift -o "$contents/MacOS/LanP2P"
+xcrun swiftc -parse-as-library -application-extension -swift-version 5 -O -target arm64-apple-macosx13.0 \
+    -module-cache-path "$PWD/target/swift-modules" -module-name LanP2PShare -Xlinker -e -Xlinker _NSExtensionMain \
+    macOS/ShareExtension/ShareViewController.swift -o "$appex/Contents/MacOS/LanP2PShare"
 xcrun swift -module-cache-path "$PWD/target/swift-modules" macOS/MakeIcon.swift "$work/AppIcon.iconset"
 iconutil -c icns "$work/AppIcon.iconset" -o "$contents/Resources/AppIcon.icns"
 cp macOS/Info.plist "$contents/"
 cp "$engine" "$contents/Helpers/lan-p2p"
+cp macOS/ShareExtension/Info.plist "$appex/Contents/"
+cp "$contents/Resources/AppIcon.icns" "$appex/Contents/Resources/"
 chmod -R a+rX,go-w "$app"
-codesign --force -s - --identifier dev.lanp2p.engine "$contents/Helpers/lan-p2p"
-codesign --force -s - "$app"
+codesign --force -s "$sign_id" --identifier dev.lanp2p.engine "$contents/Helpers/lan-p2p"
+codesign --force -s "$sign_id" --entitlements macOS/ShareExtension/ShareExtension.entitlements "$appex"
+codesign --force -s "$sign_id" "$app"
 codesign --verify --deep --strict "$app"
 
 xcrun swift -module-cache-path "$PWD/target/swift-modules" macOS/InstallerBackground.swift "$work" "$version" "$minimum"
@@ -107,13 +115,17 @@ with DSStore.open(str(d/".DS_Store"),"r") as finder:
     assert b"install.tiff" in alias.to_bytes() and (d/".background/install.tiff").is_file()
 a=d/"局域互传.app"
 expected={"Contents/Info.plist","Contents/MacOS/LanP2P","Contents/Helpers/lan-p2p",
-          "Contents/Resources/AppIcon.icns","Contents/_CodeSignature/CodeResources"}
+          "Contents/Resources/AppIcon.icns","Contents/_CodeSignature/CodeResources",
+          "Contents/PlugIns/LanP2PShare.appex/Contents/Info.plist",
+          "Contents/PlugIns/LanP2PShare.appex/Contents/MacOS/LanP2PShare",
+          "Contents/PlugIns/LanP2PShare.appex/Contents/Resources/AppIcon.icns",
+          "Contents/PlugIns/LanP2PShare.appex/Contents/_CodeSignature/CodeResources"}
 assert {p.relative_to(a).as_posix() for p in a.rglob("*") if p.is_file()} == expected
 for f in [a,*a.rglob("*")]:
     assert not f.is_symlink()
     mode=f.stat().st_mode
     assert mode & 0o004 and not mode & 0o022, f
-    if f.is_dir() or f.name in ("LanP2P","lan-p2p"):
+    if f.is_dir() or f.name in ("LanP2P","lan-p2p","LanP2PShare"):
         assert mode & 0o001, f
     if f.is_file():
         assert os.fsencode(pathlib.Path.home()) not in f.read_bytes(), f

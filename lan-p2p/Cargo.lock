@@ -518,7 +518,7 @@ dependencies = [
 
 [[package]]
 name = "lan-p2p"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -533,7 +533,7 @@ dependencies = [
 
 [[package]]
 name = "lan-p2p-android"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "anyhow",
  "jni",
@@ -543,7 +543,7 @@ dependencies = [
 
 [[package]]
 name = "lan-p2p-core"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "anyhow",
  "base64",
@@ -563,7 +563,7 @@ dependencies = [
 
 [[package]]
 name = "lan-p2p-ios"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "anyhow",
  "lan-p2p-core",
@@ -574,7 +574,7 @@ dependencies = [
 
 [[package]]
 name = "lan-p2p-mobile"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "anyhow",
  "lan-p2p-core",

@@ -17,13 +17,14 @@ class SharePopupActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        L10n.init(this)
         enableEdgeToEdge()
         if (!model.initialized) model.prepare(intent.documents())
         setContent {
             val state by model.ui.collectAsStateWithLifecycle()
-            MaterialTheme(colorScheme = AppColors) {
-                SharePopup(state, onClose = { finish() }) { id ->
-                    if (!isFinishing && model.sendTo(id)) finish()
+            MaterialTheme(colorScheme = appColorScheme()) {
+                SharePopup(state, onClose = { finish() }) { id, singleName, groupFolder, batchPrefix ->
+                    if (!isFinishing && model.sendTo(id, singleName, groupFolder, batchPrefix)) finish()
                 }
             }
         }

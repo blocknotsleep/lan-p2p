@@ -5,8 +5,17 @@ import UserNotifications
 /// consent prompt. Completion payloads contain only a filename and the date component.
 @MainActor
 final class Notifications: NSObject, ReceiptNotifications, UNUserNotificationCenterDelegate {
+    private struct SavedBatch {
+        var count: Int
+        var lastName: String
+        var day: String
+        var subfolder: String?
+        var task: Task<Void, Never>?
+    }
     private weak var hub: Hub?
     private let center: UNUserNotificationCenter
+    private var pendingSaved: [String: SavedBatch] = [:]
+    var isPopoverOpen: () -> Bool = { false }
     private enum ID {
         static let incoming = "lanp2p.incoming"
         static let saved = "lanp2p.saved"
@@ -101,21 +110,80 @@ final class Notifications: NSObject, ReceiptNotifications, UNUserNotificationCen
     func received(name:String, path:String, from sender:String) {
         guard let hub else { return }
         let url = URL(fileURLWithPath:path)
-        let day = url.deletingLastPathComponent().lastPathComponent
-        guard let file = InboxLocation.file(in:hub.inbox, day:day, name:name),
+        let parent = url.deletingLastPathComponent()
+        let parentName = parent.lastPathComponent
+        let grandParentName = parent.deletingLastPathComponent().lastPathComponent
+        let day: String
+        let subfolder: String?
+        if parentName.range(of: #"^[0-9]{4}-[0-9]{2}-[0-9]{2}$"#, options: .regularExpression) != nil {
+            day = parentName
+            subfolder = nil
+        } else {
+            day = grandParentName
+            subfolder = parentName
+        }
+        guard let file = InboxLocation.file(in:hub.inbox, day:day, subfolder:subfolder, name:name),
               file.resolvingSymlinksInPath().path == url.resolvingSymlinksInPath().path else { return }
+        var batch = pendingSaved[sender] ?? SavedBatch(count: 0, lastName: name, day: day, subfolder: subfolder, task: nil)
+        batch.task?.cancel()
+        batch.count += 1
+        batch.lastName = name
+        batch.day = day
+        batch.subfolder = subfolder
+        batch.task = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 800_000_000)
+            guard !Task.isCancelled, let self else { return }
+            var waited = 0
+            while waited < 30, self.hub?.jobs.values.contains(where: { !$0.sending }) == true {
+                try? await Task.sleep(nanoseconds: 400_000_000)
+                guard !Task.isCancelled else { return }
+                waited += 1
+            }
+            guard !Task.isCancelled, let ready = self.pendingSaved.removeValue(forKey: sender) else { return }
+            let content = UNMutableNotificationContent()
+            content.categoryIdentifier = ID.saved
+            content.sound = .default
+            var info: [AnyHashable: Any] = ["day": ready.day, "file": ready.lastName]
+            if let sub = ready.subfolder { info["subfolder"] = sub }
+            let locationLabel = ready.subfolder.map { "\(ready.day)/\($0)" } ?? ready.day
+            if ready.count == 1 {
+                content.title = "已收到 \(sender) 的文件"
+                content.body = "\(ready.lastName)\n\(locationLabel) · 点按在 Finder 中显示"
+            } else {
+                content.title = "已收到 \(sender) 的 \(ready.count) 个文件"
+                content.body = "位置：\(locationLabel)\n点按打开文件夹"
+                info["batch"] = true
+            }
+            content.userInfo = info
+            let req = UNNotificationRequest(identifier: "lanp2p.saved.\(sender)", content: content, trigger: nil)
+            _ = try? await self.center.add(req)
+        }
+        pendingSaved[sender] = batch
+    }
+
+    func sent(count: Int, lastName: String, folder: String?, to receiver: String) {
         let content = UNMutableNotificationContent()
-        content.categoryIdentifier = ID.saved
-        content.title = "已收到 \(sender) 的文件"
-        content.body = "\(name)\n点按在 Finder 中显示"
-        content.userInfo = ["day":day, "file":name]
-        post(content, id:UUID().uuidString, pending:false)
+        content.sound = .default
+        let location = folder.map { "，存入「\($0)」" } ?? ""
+        if count > 1 {
+            content.title = "已发送到 \(receiver)"
+            content.body = "共 \(count) 个文件已送达\(location)"
+        } else {
+            content.title = "已发送到 \(receiver)"
+            content.body = "「\(lastName)」已送达\(location)"
+        }
+        let req = UNNotificationRequest(identifier: "lanp2p.sent.\(UUID().uuidString)", content: content, trigger: nil)
+        center.add(req) { _ in }
     }
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
                            willPresent notification: UNNotification,
                            withCompletionHandler completion: @escaping (UNNotificationPresentationOptions) -> Void) {
-        completion([.banner,.list,.sound])
+        Task { @MainActor in
+            // Suppress redundant system banner/sound when the menu bar popover is already open.
+            let open = self.isPopoverOpen()
+            completion(open ? [] : [.banner, .list, .sound])
+        }
     }
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
@@ -126,7 +194,9 @@ final class Notifications: NSObject, ReceiptNotifications, UNUserNotificationCen
         let category = request.content.categoryIdentifier
         let action = response.actionIdentifier
         let day = request.content.userInfo["day"] as? String
+        let subfolder = request.content.userInfo["subfolder"] as? String
         let name = request.content.userInfo["file"] as? String
+        let isBatch = request.content.userInfo["batch"] as? Bool == true
         Task { @MainActor [weak self] in
             defer { completion() }
             guard let self, let hub = self.hub else { return }
@@ -142,8 +212,13 @@ final class Notifications: NSObject, ReceiptNotifications, UNUserNotificationCen
                 default: break
                 }
             } else if category == ID.saved, action == ID.reveal || action == UNNotificationDefaultActionIdentifier,
-                      let day, let name, let url = InboxLocation.file(in:hub.inbox, day:day, name:name) {
-                if FileManager.default.fileExists(atPath:url.path) {
+                      let day, let name, let url = InboxLocation.file(in:hub.inbox, day:day, subfolder:subfolder, name:name) {
+                if isBatch {
+                    let folder = url.deletingLastPathComponent()
+                    if !NSWorkspace.shared.open(folder) {
+                        hub.openInbox()
+                    }
+                } else if FileManager.default.fileExists(atPath:url.path) {
                     NSWorkspace.shared.activateFileViewerSelecting([url])
                 } else if !NSWorkspace.shared.open(url.deletingLastPathComponent()) {
                     hub.openInbox()

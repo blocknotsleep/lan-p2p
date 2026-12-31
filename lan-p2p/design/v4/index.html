@@ -1,0 +1,1547 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>局域互传 · v4 轻量极简交互原型</title>
+<style>
+*,*::before,*::after{box-sizing:border-box}
+:root{
+  --stage-bg:#ECEEF2;
+  --stage-g1:rgba(255,255,255,.9);
+  --stage-g2:rgba(206,218,236,.5);
+  --nav-bg:rgba(255,255,255,.78);
+  --nav-border:rgba(0,0,0,.07);
+  --stage-ink:#1D1D1F;
+  --stage-dim:#6E6E73;
+
+  /* macOS Wallpaper & Menubar */
+  --wall:linear-gradient(135deg,#DCE6F5 0%,#E8ECF4 48%,#D5E1EC 100%);
+  --menubar:rgba(255,255,255,.72);
+  --menubar-ink:#1D1D1F;
+
+  /* App Surfaces (Light) */
+  --glass:rgba(252,252,254,.84);
+  --canvas:#F5F5F7;
+  --surface:#FFFFFF;
+  --surface-2:#F2F2F7;
+  --row-hover:rgba(0,0,0,.04);
+  --hairline:rgba(0,0,0,.075);
+  --hairline-2:rgba(0,0,0,.12);
+  --ink:#1D1D1F;
+  --ink-2:#3A3A3C;
+  --dim:#86868B;
+  --dim-2:#AEAEB2;
+
+  /* Accents */
+  --accent:#007AFF;
+  --accent-hover:#0066D6;
+  --accent-soft:rgba(0,122,255,.10);
+  --accent-ring:rgba(0,122,255,.28);
+  --online:#34C759;
+  --online-soft:rgba(52,199,89,.14);
+  --amber:#FF9500;
+  --amber-soft:rgba(255,149,0,.14);
+  --danger:#FF3B30;
+  --danger-soft:rgba(255,59,48,.11);
+
+  --seg-bg:rgba(118,118,128,.12);
+  --seg-active:#FFFFFF;
+  --seg-shadow:0 1px 3px rgba(0,0,0,.10), 0 0 0 .5px rgba(0,0,0,.04);
+  --pop-shadow:0 0 0 .5px rgba(0,0,0,.12), 0 24px 60px -12px rgba(0,0,0,.22), 0 6px 18px -4px rgba(0,0,0,.08);
+  --phone-shadow:0 0 0 1px rgba(255,255,255,.3) inset, 0 0 0 1px rgba(0,0,0,.22), 0 32px 64px -18px rgba(0,0,0,.32);
+  --card-shadow:0 1px 2px rgba(0,0,0,.04), 0 0 0 .5px rgba(0,0,0,.06);
+  --pill-bg:rgba(0,0,0,.048);
+}
+
+html[data-theme="dark"]{
+  --stage-bg:#0B0C0F;
+  --stage-g1:rgba(44,52,68,.36);
+  --stage-g2:rgba(20,24,34,.62);
+  --nav-bg:rgba(22,22,25,.80);
+  --nav-border:rgba(255,255,255,.08);
+  --stage-ink:#F5F5F7;
+  --stage-dim:#98989D;
+
+  --wall:linear-gradient(135deg,#181D27 0%,#12141A 52%,#1B2230 100%);
+  --menubar:rgba(24,24,28,.74);
+  --menubar-ink:#F5F5F7;
+
+  --glass:rgba(32,32,36,.84);
+  --canvas:#141416;
+  --surface:#222225;
+  --surface-2:#2C2C30;
+  --row-hover:rgba(255,255,255,.06);
+  --hairline:rgba(255,255,255,.09);
+  --hairline-2:rgba(255,255,255,.16);
+  --ink:#F5F5F7;
+  --ink-2:#D1D1D6;
+  --dim:#8E8E93;
+  --dim-2:#636366;
+
+  --accent:#0A84FF;
+  --accent-hover:#3399FF;
+  --accent-soft:rgba(10,132,255,.18);
+  --accent-ring:rgba(10,132,255,.36);
+  --online:#30D158;
+  --online-soft:rgba(48,209,88,.18);
+  --amber:#FF9F0A;
+  --amber-soft:rgba(255,159,10,.18);
+  --danger:#FF453A;
+  --danger-soft:rgba(255,69,58,.18);
+
+  --seg-bg:rgba(118,118,128,.24);
+  --seg-active:#3A3A3E;
+  --seg-shadow:0 1px 3px rgba(0,0,0,.35), inset 0 .5px 0 rgba(255,255,255,.10);
+  --pop-shadow:inset 0 .5px 0 rgba(255,255,255,.14), 0 0 0 .5px rgba(0,0,0,.7), 0 28px 72px -12px rgba(0,0,0,.72);
+  --phone-shadow:0 0 0 1px rgba(255,255,255,.14) inset, 0 0 0 1px rgba(0,0,0,.75), 0 36px 74px -16px rgba(0,0,0,.78);
+  --card-shadow:inset 0 .5px 0 rgba(255,255,255,.08), 0 2px 8px rgba(0,0,0,.22);
+  --pill-bg:rgba(255,255,255,.08);
+}
+
+body{
+  margin:0;min-height:100vh;
+  font:13.5px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text","SF Pro Display","PingFang SC",sans-serif;
+  color:var(--stage-ink);background:var(--stage-bg);
+  -webkit-font-smoothing:antialiased;
+  transition:background .22s ease, color .22s ease;
+}
+button,input{font:inherit;color:inherit}
+button{
+  appearance:none;border:0;background:none;padding:0;cursor:pointer;
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  border-radius:8px;font-weight:500;white-space:nowrap;
+  transition:background .14s ease, color .14s ease, transform .12s ease, opacity .14s ease, border-color .14s ease;
+}
+button:active{transform:scale(.975)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+h1,h2,h3,p{margin:0}
+svg{display:block;flex-shrink:0}
+.ic{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+.mono{font-family:ui-monospace,"SF Mono",Menlo,monospace;font-variant-numeric:tabular-nums}
+.num{font-variant-numeric:tabular-nums}
+
+/* Top Prototype Bar */
+.top-nav{
+  position:sticky;top:0;z-index:40;
+  display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;
+  min-height:58px;padding:8px clamp(14px,2.5vw,32px);
+  background:var(--nav-bg);
+  backdrop-filter:blur(24px) saturate(180%);-webkit-backdrop-filter:blur(24px) saturate(180%);
+  border-bottom:1px solid var(--nav-border);
+}
+.brand{display:flex;align-items:center;gap:9px}
+.brand-mark{
+  width:25px;height:25px;border-radius:6.5px;
+  background:linear-gradient(145deg,#2C92FF,#0060DF);color:#fff;
+  display:grid;place-items:center;
+  box-shadow:inset 0 .5px 0 rgba(255,255,255,.35), 0 2px 5px rgba(0,122,255,.28);
+}
+.brand b{font-size:14.5px;font-weight:650;letter-spacing:-.2px}
+.tag-v4{font-size:11px;font-weight:620;color:var(--accent);background:var(--accent-soft);padding:2px 7px;border-radius:99px}
+.brand-sub{font-size:12px;color:var(--stage-dim);border-left:1px solid var(--nav-border);padding-left:9px}
+
+.seg{display:inline-flex;gap:2px;padding:3px;border-radius:10px;background:var(--seg-bg)}
+.seg button{height:28px;padding:0 12px;font-size:12.5px;color:var(--stage-dim);border-radius:7.5px}
+.seg button:hover{color:var(--stage-ink)}
+.seg button.active{background:var(--seg-active);color:var(--stage-ink);font-weight:600;box-shadow:var(--seg-shadow)}
+
+.controls{display:flex;align-items:center;gap:8px}
+.cbtn{
+  height:30px;padding:0 10px;font-size:12px;border-radius:8px;
+  background:var(--surface);border:1px solid var(--nav-border);color:var(--stage-ink);
+}
+.cbtn:hover{background:var(--surface-2)}
+
+/* Stage */
+.stage-wrap{
+  min-height:calc(100vh - 58px);padding:20px 24px 36px;
+  display:flex;flex-direction:column;align-items:center;
+  background:
+    radial-gradient(ellipse 65% 45% at 15% 0%, var(--stage-g1), transparent 70%),
+    radial-gradient(ellipse 65% 50% at 88% 95%, var(--stage-g2), transparent 65%),
+    var(--stage-bg);
+}
+.hint{
+  display:inline-flex;align-items:center;gap:8px;
+  padding:6px 14px;border-radius:99px;margin-bottom:20px;
+  background:var(--nav-bg);border:1px solid var(--nav-border);
+  backdrop-filter:blur(16px);font-size:12.5px;color:var(--stage-dim);
+}
+.hint b{color:var(--stage-ink);font-weight:600}
+.hint-dot{width:6px;height:6px;border-radius:50%;background:var(--accent)}
+
+.stage{
+  display:flex;align-items:flex-start;justify-content:center;gap:36px;
+  width:100%;max-width:1440px;flex-wrap:wrap;
+}
+.col{display:flex;flex-direction:column;align-items:center;flex:none}
+.cap{
+  display:flex;align-items:center;gap:7px;margin-bottom:12px;
+  font-size:12px;color:var(--stage-dim);
+}
+.cap b{color:var(--stage-ink);font-weight:600}
+.cap .sep{width:3px;height:3px;border-radius:50%;background:var(--dim-2)}
+
+/* ==========================================
+   1. macOS DESKTOP + MENU BAR POPOVER (368px)
+   ========================================== */
+.mac-desktop{
+  width:620px;height:668px;border-radius:18px;overflow:hidden;
+  position:relative;background:var(--wall);
+  box-shadow:var(--pop-shadow);
+  display:flex;flex-direction:column;
+}
+.mac-menubar{
+  height:28px;flex:none;padding:0 14px;
+  display:flex;align-items:center;justify-content:space-between;
+  background:var(--menubar);color:var(--menubar-ink);
+  backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);
+  border-bottom:.5px solid var(--hairline);
+  font-size:12px;font-weight:580;user-select:none;
+}
+.mb-left,.mb-right{display:flex;align-items:center;gap:14px}
+.mb-right{gap:10px}
+.mb-app-icon{
+  height:22px;padding:0 7px;border-radius:5px;
+  display:inline-flex;align-items:center;gap:5px;
+  background:var(--accent-soft);color:var(--accent);
+  font-size:11.5px;font-weight:620;
+}
+.mb-app-icon.pulsing{background:var(--accent);color:#fff}
+
+/* Desktop Helper: Simulated Draggable File on Desktop */
+.desktop-file{
+  position:absolute;left:28px;top:64px;width:168px;
+  padding:12px;border-radius:14px;
+  background:var(--glass);backdrop-filter:blur(18px);
+  border:1px solid var(--hairline);box-shadow:var(--card-shadow);
+  color:var(--ink);
+}
+.df-label{font-size:10.5px;font-weight:620;color:var(--dim);margin-bottom:8px;letter-spacing:.2px}
+.df-chip{
+  display:flex;align-items:center;gap:9px;padding:8px 9px;border-radius:10px;
+  background:var(--surface);border:1px solid var(--hairline);
+  cursor:grab;user-select:none;
+}
+.df-chip:hover{border-color:var(--accent)}
+.df-chip:active{cursor:grabbing}
+.df-btn{
+  width:100%;height:28px;margin-top:8px;border-radius:7.5px;font-size:11.5px;font-weight:580;
+  background:var(--accent-soft);color:var(--accent);
+}
+.df-btn:hover{background:var(--accent);color:#fff}
+
+/* The Star of the Show: 368px Frosted Menu Bar Popover */
+.popover-anchor{
+  position:absolute;top:36px;right:20px;width:368px;
+  display:flex;flex-direction:column;align-items:flex-end;
+}
+.pop-caret{
+  width:12px;height:12px;margin-right:48px;margin-bottom:-6px;
+  background:var(--glass);transform:rotate(45deg);
+  border-left:.5px solid var(--hairline-2);border-top:.5px solid var(--hairline-2);
+  position:relative;z-index:2;
+}
+.mac-popover{
+  width:368px;max-height:604px;overflow:hidden;
+  border-radius:15px;
+  background:var(--glass);color:var(--ink);
+  backdrop-filter:blur(32px) saturate(190%);-webkit-backdrop-filter:blur(32px) saturate(190%);
+  box-shadow:var(--pop-shadow);
+  display:flex;flex-direction:column;position:relative;z-index:3;
+}
+.pop-head{
+  height:46px;flex:none;padding:0 12px 0 14px;
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  border-bottom:.5px solid var(--hairline);
+}
+.pop-brand{display:flex;align-items:center;gap:7px;font-size:13.5px;font-weight:640}
+.pop-ip{
+  display:inline-flex;align-items:center;gap:5px;
+  font-size:11px;color:var(--dim);padding:2px 7px;border-radius:99px;
+  background:var(--pill-bg);
+}
+.dot{width:6px;height:6px;border-radius:50%;background:var(--dim-2);flex:none}
+.dot.on{background:var(--online);box-shadow:0 0 0 2.5px var(--online-soft)}
+.dot.wait{background:var(--amber);box-shadow:0 0 0 2.5px var(--amber-soft)}
+
+.pop-acts{display:flex;align-items:center;gap:2px}
+.icon-btn{width:28px;height:28px;border-radius:7px;color:var(--ink-2)}
+.icon-btn:hover{background:var(--row-hover);color:var(--ink)}
+.icon-btn.accent{color:var(--accent)}
+.icon-btn.accent:hover{background:var(--accent-soft)}
+
+.pop-scroll{flex:1;overflow:auto;padding:10px 10px 12px;display:flex;flex-direction:column;gap:10px}
+
+/* Section Label */
+.sec-lbl{
+  display:flex;align-items:center;justify-content:space-between;
+  padding:2px 6px 0;font-size:11px;font-weight:620;color:var(--dim);letter-spacing:.2px;
+}
+
+/* Inline Activity Card (Zero Modal!) */
+.inline-card{
+  padding:11px 12px;border-radius:12px;
+  background:var(--surface);border:1px solid var(--hairline);
+  box-shadow:var(--card-shadow);
+}
+.inline-card.incoming{
+  border-color:var(--accent-ring);
+  background:linear-gradient(180deg, var(--accent-soft), var(--surface) 70%);
+}
+.inline-top{display:flex;align-items:center;gap:10px}
+.f-ico{
+  width:34px;height:34px;border-radius:8.5px;flex:none;
+  display:grid;place-items:center;
+  background:var(--accent-soft);color:var(--accent);
+}
+.f-ico.photo{background:var(--online-soft);color:var(--online)}
+.f-ico.apk{background:var(--amber-soft);color:var(--amber)}
+.f-meta{flex:1;min-width:0}
+.f-name{font-size:12.5px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.f-sub{font-size:11px;color:var(--dim);margin-top:1px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+.inline-btns{display:flex;gap:7px;margin-top:10px}
+.btn-xs{flex:1;height:29px;border-radius:8px;font-size:12px;font-weight:580}
+.btn-xs.sec{background:var(--surface-2);color:var(--ink)}
+.btn-xs.sec:hover{background:var(--seg-bg)}
+.btn-xs.pri{background:var(--accent);color:#fff}
+.btn-xs.pri:hover{background:var(--accent-hover)}
+
+.prog-track{height:4px;border-radius:99px;background:var(--seg-bg);overflow:hidden;margin-top:9px}
+.prog-fill{height:100%;border-radius:99px;background:var(--accent);transition:width .24s ease}
+.prog-row{display:flex;justify-content:space-between;margin-top:5px;font-size:11px;color:var(--dim)}
+.prog-row b{color:var(--accent);font-weight:600}
+
+/* Compact Device List (No giant cards!) */
+.list-group{
+  background:var(--surface);border-radius:12px;
+  border:.5px solid var(--hairline);box-shadow:var(--card-shadow);
+  overflow:hidden;
+}
+.dev-row{
+  display:flex;align-items:center;gap:10px;
+  padding:9px 10px 9px 11px;cursor:pointer;position:relative;
+  transition:background .12s ease;
+}
+.dev-row + .dev-row{border-top:.5px solid var(--hairline)}
+.dev-row:hover{background:var(--row-hover)}
+.dev-row.drop-ready{background:var(--accent-soft);outline:1.5px dashed var(--accent);outline-offset:-2px}
+.dev-row.off{opacity:.58}
+
+.dev-glyph{
+  width:32px;height:32px;border-radius:8.5px;flex:none;
+  background:var(--surface-2);color:var(--ink-2);
+  display:grid;place-items:center;position:relative;
+}
+.dev-row:not(.off) .dev-glyph{background:var(--accent-soft);color:var(--accent)}
+.dev-glyph .online-pip{
+  position:absolute;right:-1.5px;bottom:-1.5px;
+  width:8px;height:8px;border-radius:50%;
+  background:var(--online);border:1.5px solid var(--surface);
+}
+.dev-info{flex:1;min-width:0}
+.dev-name{font-size:13px;font-weight:580;display:flex;align-items:center;gap:6px}
+.dev-name span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.auto-tag{
+  font-size:10px;font-weight:600;padding:1px 5px;border-radius:4px;
+  background:var(--online-soft);color:var(--online);flex:none;
+}
+.dev-sub{font-size:11px;color:var(--dim);margin-top:1px}
+
+.row-send{
+  height:24px;padding:0 9px;border-radius:6.5px;font-size:11.5px;font-weight:560;
+  background:var(--pill-bg);color:var(--ink-2);opacity:0;
+}
+.dev-row:hover .row-send, .dev-row.drop-ready .row-send{opacity:1}
+.row-send:hover{background:var(--accent);color:#fff}
+.row-chev{width:24px;height:24px;border-radius:6px;color:var(--dim-2)}
+.row-chev:hover{background:var(--pill-bg);color:var(--ink)}
+
+/* Offline Disclosure Row */
+.offline-toggle{
+  width:100%;height:32px;padding:0 11px;
+  justify-content:space-between;font-size:11.5px;color:var(--dim);
+  border-top:.5px solid var(--hairline);
+}
+.offline-toggle:hover{background:var(--row-hover);color:var(--ink-2)}
+
+/* Recent Compact Feed */
+.rec-row{
+  display:flex;align-items:center;gap:9px;padding:8px 10px;
+  cursor:pointer;transition:background .12s ease;
+}
+.rec-row + .rec-row{border-top:.5px solid var(--hairline)}
+.rec-row:hover{background:var(--row-hover)}
+.rec-act{
+  font-size:11px;font-weight:560;color:var(--accent);
+  padding:3px 7px;border-radius:6px;opacity:0;
+}
+.rec-row:hover .rec-act{opacity:1}
+.rec-act:hover{background:var(--accent-soft)}
+
+/* Inline Sub-views (Pair / Details inside Popover — Zero Modal!) */
+.sub-head{
+  height:44px;flex:none;padding:0 10px;
+  display:flex;align-items:center;justify-content:space-between;
+  border-bottom:.5px solid var(--hairline);
+}
+.back-btn{height:28px;padding:0 8px 0 4px;font-size:12.5px;color:var(--accent);font-weight:560}
+.back-btn:hover{background:var(--accent-soft)}
+.sub-title{font-size:13px;font-weight:640}
+.sub-body{padding:14px;display:flex;flex-direction:column;gap:12px;overflow:auto}
+
+.qr-wrap{
+  width:152px;height:152px;margin:2px auto;padding:10px;border-radius:14px;
+  background:#fff;border:1px solid rgba(0,0,0,.08);
+  box-shadow:0 4px 14px rgba(0,0,0,.06);display:grid;place-items:center;
+}
+.code-pill{
+  display:flex;align-items:center;justify-content:space-between;
+  padding:10px 12px;border-radius:11px;
+  background:var(--surface);border:.5px solid var(--hairline);
+}
+.code-big{font-size:21px;font-weight:700;letter-spacing:2px}
+
+.form-box{
+  background:var(--surface);border-radius:12px;border:.5px solid var(--hairline);
+  padding:12px;display:flex;flex-direction:column;gap:10px;
+}
+.f-lbl{font-size:11.5px;font-weight:580;color:var(--dim)}
+.f-inp{
+  width:100%;height:34px;padding:0 10px;border-radius:8px;
+  background:var(--surface-2);border:.5px solid var(--hairline);
+  font-size:13px;color:var(--ink);
+}
+.f-inp:focus{border-color:var(--accent);background:var(--surface)}
+.perm-seg{display:grid;grid-template-columns:1fr 1fr;gap:2px;padding:2.5px;border-radius:9px;background:var(--seg-bg)}
+.perm-seg button{height:29px;font-size:12px;color:var(--dim);border-radius:7px}
+.perm-seg button.active{background:var(--seg-active);color:var(--ink);font-weight:600;box-shadow:var(--seg-shadow)}
+
+/* ==========================================
+   2. MOBILE (iOS / Android) — LIGHTWEIGHT SINGLE STREAM
+   ========================================== */
+.phone{
+  width:340px;height:668px;border-radius:46px;overflow:hidden;
+  border:7px solid #1C1C1E;background:var(--canvas);color:var(--ink);
+  box-shadow:var(--phone-shadow);
+  position:relative;display:flex;flex-direction:column;
+}
+html[data-theme="dark"] .phone{border-color:#2C2C2E}
+.phone.android{border-radius:36px;border-width:6px}
+.home-bar{
+  position:absolute;bottom:7px;left:50%;transform:translateX(-50%);
+  width:112px;height:4px;border-radius:99px;background:var(--ink);opacity:.24;z-index:30;pointer-events:none;
+}
+.p-status{
+  height:42px;flex:none;padding:11px 22px 0;
+  display:flex;align-items:center;justify-content:space-between;
+  font-size:13px;font-weight:640;position:relative;z-index:10;
+}
+.island{position:absolute;left:50%;top:10px;transform:translateX(-50%);width:90px;height:24px;border-radius:99px;background:#000}
+.punch{position:absolute;left:50%;top:11px;transform:translateX(-50%);width:12px;height:12px;border-radius:50%;background:#000}
+
+.p-nav{
+  height:46px;flex:none;padding:0 16px;
+  display:flex;align-items:center;justify-content:space-between;
+}
+.p-nav h2{font-size:20px;font-weight:700;letter-spacing:-.4px}
+.p-add{
+  height:30px;padding:0 11px;border-radius:99px;font-size:12px;font-weight:600;
+  background:var(--accent-soft);color:var(--accent);
+}
+.p-add:hover{background:var(--accent);color:#fff}
+
+.p-body{flex:1;overflow:auto;padding:4px 14px 26px;display:flex;flex-direction:column;gap:14px}
+
+/* Mobile Quick Action Pills (No bottom 3-tab bloat!) */
+.quick-strip{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.q-pill{
+  flex-direction:column;gap:5px;padding:11px 6px;border-radius:13px;
+  background:var(--surface);border:.5px solid var(--hairline);box-shadow:var(--card-shadow);
+  font-size:11.5px;font-weight:560;color:var(--ink-2);
+}
+.q-pill:hover{border-color:var(--accent);color:var(--accent)}
+.q-pill .q-ic{
+  width:30px;height:30px;border-radius:9px;
+  background:var(--accent-soft);color:var(--accent);
+  display:grid;place-items:center;
+}
+.q-pill:nth-child(2) .q-ic{background:var(--online-soft);color:var(--online)}
+.q-pill:nth-child(3) .q-ic{background:var(--pill-bg);color:var(--ink-2)}
+
+/* AirDrop-Style Ultra-Light System Share Bar */
+.photos-bg{
+  position:absolute;inset:0;padding:50px 8px 16px;
+  display:grid;grid-template-columns:repeat(3,1fr);grid-auto-rows:94px;gap:3px;
+  background:var(--canvas);
+}
+.ph-cell{border-radius:4px;position:relative}
+.ph-cell.sel::after{
+  content:"✓";position:absolute;right:6px;bottom:6px;
+  width:20px;height:20px;border-radius:50%;
+  background:var(--accent);color:#fff;font-size:11px;font-weight:700;
+  display:grid;place-items:center;box-shadow:0 0 0 1.5px #fff;
+}
+.share-scrim{
+  position:absolute;inset:0;z-index:20;
+  background:rgba(0,0,0,.28);backdrop-filter:blur(3px);
+  display:flex;align-items:flex-end;padding:10px 10px 22px;
+}
+.share-bar{
+  width:100%;border-radius:24px;padding:14px 14px 16px;
+  background:var(--glass);backdrop-filter:blur(32px) saturate(190%);
+  border:.5px solid var(--hairline-2);box-shadow:var(--pop-shadow);
+}
+.peer-rail{display:flex;gap:12px;overflow-x:auto;padding:6px 2px 2px;scrollbar-width:none}
+.peer-rail::-webkit-scrollbar{display:none}
+.peer-bubble{
+  flex:none;width:76px;display:flex;flex-direction:column;align-items:center;gap:6px;
+  cursor:pointer;text-align:center;
+}
+.peer-ring{
+  width:56px;height:56px;border-radius:18px;
+  background:var(--surface);border:1px solid var(--hairline);
+  display:grid;place-items:center;position:relative;color:var(--ink);
+  box-shadow:var(--card-shadow);transition:transform .14s ease, border-color .14s ease;
+}
+.peer-bubble:hover .peer-ring{transform:translateY(-2px);border-color:var(--accent);color:var(--accent)}
+.peer-ring.sending{border-color:var(--accent);background:var(--accent-soft);color:var(--accent)}
+.peer-ring.done{border-color:var(--online);background:var(--online-soft);color:var(--online)}
+.peer-lbl{font-size:11.5px;font-weight:560;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.peer-sub{font-size:10px;color:var(--dim);margin-top:-4px}
+
+/* Mobile Inline Bottom Sheet (only for Pairing / Details) */
+.mob-sheet-scrim{
+  position:absolute;inset:0;z-index:22;
+  background:rgba(0,0,0,.32);backdrop-filter:blur(4px);
+  display:flex;align-items:flex-end;
+}
+.mob-sheet{
+  width:100%;border-radius:24px 24px 0 0;padding:10px 16px 28px;
+  background:var(--surface);color:var(--ink);box-shadow:var(--pop-shadow);
+}
+.grabber{width:34px;height:4px;border-radius:99px;background:var(--dim-2);opacity:.45;margin:0 auto 12px}
+
+/* Floating AirDrop-style Approval Card & Aggregated Notification (when popover closed) */
+.float-stack{
+  position:absolute;top:38px;right:18px;width:336px;z-index:12;
+  display:flex;flex-direction:column;gap:10px;
+}
+.air-card{
+  border-radius:16px;padding:13px 14px;
+  background:var(--glass);color:var(--ink);
+  backdrop-filter:blur(32px) saturate(190%);-webkit-backdrop-filter:blur(32px) saturate(190%);
+  border:.5px solid var(--hairline-2);
+  box-shadow:var(--pop-shadow);
+  animation:airIn .22s cubic-bezier(.2,.9,.25,1);
+}
+@keyframes airIn{from{opacity:0;transform:translateY(-10px) scale(.97)}to{opacity:1;transform:none}}
+.air-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:9px}
+.air-badge{
+  display:inline-flex;align-items:center;gap:5px;
+  font-size:11px;font-weight:620;color:var(--accent);
+}
+.air-timer{
+  font-size:11px;color:var(--dim);padding:1.5px 7px;border-radius:99px;
+  background:var(--pill-bg);
+}
+.agg-count{
+  display:inline-flex;align-items:center;justify-content:center;
+  min-width:20px;height:20px;padding:0 6px;border-radius:99px;
+  background:var(--online);color:#fff;font-size:11px;font-weight:700;
+}
+.thumb-stack{display:flex;margin-top:9px}
+.thumb-sq{
+  width:28px;height:28px;border-radius:7px;border:1.5px solid var(--surface);
+  margin-left:-7px;box-shadow:0 2px 5px rgba(0,0,0,.12);
+}
+.thumb-sq:first-child{margin-left:0}
+.suppress-pill{
+  display:inline-flex;align-items:center;gap:6px;
+  padding:5px 10px;border-radius:99px;margin-bottom:6px;
+  background:var(--online-soft);color:var(--online);
+  font-size:11px;font-weight:600;align-self:flex-start;
+}
+.sim-panel{
+  position:absolute;left:22px;top:52px;width:214px;
+  padding:13px;border-radius:15px;
+  background:var(--glass);backdrop-filter:blur(22px);
+  border:.5px solid var(--hairline-2);box-shadow:var(--card-shadow);
+  color:var(--ink);display:flex;flex-direction:column;gap:8px;
+}
+.sim-btn{
+  width:100%;text-align:left;justify-content:flex-start;
+  padding:9px 10px;border-radius:10px;font-size:12px;font-weight:560;
+  background:var(--surface);border:.5px solid var(--hairline);color:var(--ink);
+  flex-direction:column;align-items:flex-start;gap:2px;
+}
+.sim-btn:hover{border-color:var(--accent);background:var(--accent-soft)}
+.sim-btn.active{border-color:var(--accent);background:var(--accent-soft);color:var(--accent)}
+.sim-btn small{font-size:10.5px;color:var(--dim);font-weight:450;white-space:normal;line-height:1.35}
+
+/* Mobile Notification Banner Preview */
+.mob-banner{
+  margin:6px 12px 0;padding:11px 12px;border-radius:18px;
+  background:var(--glass);backdrop-filter:blur(28px) saturate(180%);
+  border:.5px solid var(--hairline-2);box-shadow:var(--pop-shadow);
+  animation:airIn .22s ease;
+}
+
+.toast{
+  position:absolute;bottom:18px;left:50%;transform:translateX(-50%);z-index:35;
+  padding:7px 13px;border-radius:99px;font-size:11.5px;font-weight:560;white-space:nowrap;
+  background:rgba(28,28,30,.92);color:#fff;box-shadow:0 6px 18px rgba(0,0,0,.22);
+}
+html[data-theme="dark"] /* Floating AirDrop-style Approval Card & Aggregated Notification (when popover closed) */
+.float-stack{
+  position:absolute;top:38px;right:18px;width:336px;z-index:12;
+  display:flex;flex-direction:column;gap:10px;
+}
+.air-card{
+  border-radius:16px;padding:13px 14px;
+  background:var(--glass);color:var(--ink);
+  backdrop-filter:blur(32px) saturate(190%);-webkit-backdrop-filter:blur(32px) saturate(190%);
+  border:.5px solid var(--hairline-2);
+  box-shadow:var(--pop-shadow);
+  animation:airIn .22s cubic-bezier(.2,.9,.25,1);
+}
+@keyframes airIn{from{opacity:0;transform:translateY(-10px) scale(.97)}to{opacity:1;transform:none}}
+.air-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:9px}
+.air-badge{
+  display:inline-flex;align-items:center;gap:5px;
+  font-size:11px;font-weight:620;color:var(--accent);
+}
+.air-timer{
+  font-size:11px;color:var(--dim);padding:1.5px 7px;border-radius:99px;
+  background:var(--pill-bg);
+}
+.agg-count{
+  display:inline-flex;align-items:center;justify-content:center;
+  min-width:20px;height:20px;padding:0 6px;border-radius:99px;
+  background:var(--online);color:#fff;font-size:11px;font-weight:700;
+}
+.thumb-stack{display:flex;margin-top:9px}
+.thumb-sq{
+  width:28px;height:28px;border-radius:7px;border:1.5px solid var(--surface);
+  margin-left:-7px;box-shadow:0 2px 5px rgba(0,0,0,.12);
+}
+.thumb-sq:first-child{margin-left:0}
+.suppress-pill{
+  display:inline-flex;align-items:center;gap:6px;
+  padding:5px 10px;border-radius:99px;margin-bottom:6px;
+  background:var(--online-soft);color:var(--online);
+  font-size:11px;font-weight:600;align-self:flex-start;
+}
+.sim-panel{
+  position:absolute;left:22px;top:52px;width:214px;
+  padding:13px;border-radius:15px;
+  background:var(--glass);backdrop-filter:blur(22px);
+  border:.5px solid var(--hairline-2);box-shadow:var(--card-shadow);
+  color:var(--ink);display:flex;flex-direction:column;gap:8px;
+}
+.sim-btn{
+  width:100%;text-align:left;justify-content:flex-start;
+  padding:9px 10px;border-radius:10px;font-size:12px;font-weight:560;
+  background:var(--surface);border:.5px solid var(--hairline);color:var(--ink);
+  flex-direction:column;align-items:flex-start;gap:2px;
+}
+.sim-btn:hover{border-color:var(--accent);background:var(--accent-soft)}
+.sim-btn.active{border-color:var(--accent);background:var(--accent-soft);color:var(--accent)}
+.sim-btn small{font-size:10.5px;color:var(--dim);font-weight:450;white-space:normal;line-height:1.35}
+
+/* Mobile Notification Banner Preview */
+.mob-banner{
+  margin:6px 12px 0;padding:11px 12px;border-radius:18px;
+  background:var(--glass);backdrop-filter:blur(28px) saturate(180%);
+  border:.5px solid var(--hairline-2);box-shadow:var(--pop-shadow);
+  animation:airIn .22s ease;
+}
+
+.toast{background:rgba(245,245,247,.95);color:#1D1D1F}
+</style>
+</head>
+<body>
+
+<header class="top-nav">
+  <div class="brand">
+    <div class="brand-mark">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 9h14l-4-4"/><path d="M19 15H5l4 4"/></svg>
+    </div>
+    <b>局域互传</b>
+    <span class="tag-v4">v4 轻量重构</span>
+    <span class="brand-sub">菜单栏浮窗 · 紧凑列表 · 零弹窗就地交互</span>
+  </div>
+
+  <div class="seg" id="scene-seg"></div>
+
+  <div class="controls">
+    <div class="seg" id="mob-seg">
+      <button data-mob="ios" class="active">iOS</button>
+      <button data-mob="android">Android</button>
+    </div>
+    <button class="cbtn" id="theme-btn"></button>
+    <button class="cbtn" id="reset-btn">重置</button>
+  </div>
+</header>
+
+<main class="stage-wrap">
+  <div class="hint"><span class="hint-dot"></span><span id="hint-text"></span></div>
+  <div class="stage" id="stage"></div>
+</main>
+
+<script>
+const $ = s => document.querySelector(s);
+
+const IC = {
+  arrows:'<path d="M5 9h14l-4-4"/><path d="M19 15H5l4 4"/>',
+  plus:'<path d="M12 5v14M5 12h14"/>',
+  folder:'<path d="M3 7a2 2 0 0 1 2-2h4.6l2 2H19a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/>',
+  phone:'<rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M10.5 18.5h3"/>',
+  ipad:'<rect x="4.5" y="3" width="15" height="18" rx="2.2"/><circle cx="12" cy="18" r=".8" fill="currentColor" stroke="none"/>',
+  mac:'<rect x="3" y="4.5" width="18" height="12" rx="2"/><path d="M2 19.5h20"/>',
+  imac:'<rect x="3" y="3.5" width="18" height="13" rx="2"/><path d="M9 20.5h6M12 16.5v4"/>',
+  chevR:'<path d="m9 6 6 6-6 6"/>',
+  chevL:'<path d="m15 6-6 6 6 6"/>',
+  chevD:'<path d="m6 9 6 6 6-6"/>',
+  play:'<polygon points="8,6 19,12 8,18" fill="currentColor" stroke="none"/>',
+  photo:'<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10" r="1.4"/><path d="m21 15-5-5L6 19"/>',
+  file:'<path d="M6 3h8l5 5v13H6z"/><path d="M14 3v5h5"/>',
+  qr:'<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM19 14h2v2M14 19h2v2M19 19h2v2"/>',
+  copy:'<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
+  check:'<path d="M5 12.5 9.5 17 19 7"/>',
+  close:'<path d="M6 6l12 12M18 6L6 18"/>',
+  sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+  moon:'<path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11Z"/>',
+  down:'<path d="M12 5v14m0 0-5-5m5 5 5-5"/>',
+  up:'<path d="M12 19V5m0 0-5 5m5-5 5 5"/>'
+};
+const ic = (k, s=16) => `<svg class="ic" style="width:${s}px;height:${s}px" viewBox="0 0 24 24">${IC[k]||''}</svg>`;
+
+function qrSVG(){
+  const finders = [[0,0],[14,0],[0,14]];
+  let out = '';
+  for(const [x,y] of finders){
+    out += `<rect x="${x}" y="${y}" width="7" height="7" rx="1.2" fill="#1D1D1F"/>`
+         + `<rect x="${x+1}" y="${y+1}" width="5" height="5" rx=".6" fill="#fff"/>`
+         + `<rect x="${x+2}" y="${y+2}" width="3" height="3" rx=".4" fill="#1D1D1F"/>`;
+  }
+  const dots = [[8,0],[10,1],[12,0],[9,3],[11,2],[8,5],[10,4],[12,6],[0,8],[2,9],[5,8],[8,8],[11,9],[14,8],[17,9],[20,8],[1,11],[4,12],[8,11],[10,12],[13,11],[16,12],[19,11],[9,14],[12,15],[15,14],[18,15],[10,17],[13,18],[16,17],[19,18],[8,19],[11,20],[14,19],[17,20],[20,19]];
+  for(const [x,y] of dots) out += `<rect x="${x}" y="${y}" width="1.7" height="1.7" rx=".35" fill="#1D1D1F"/>`;
+  return `<svg viewBox="0 0 21 21" width="132" height="132">${out}</svg>`;
+}
+
+const SCENES = [
+  { id:'main', label:'日常极简态', hint:'<b>日常极简态</b> · Mac 常驻菜单栏 368px 毛玻璃浮窗（离线设备自动折叠）；手机端单页直达，去掉多 Tab 与大卡片。试着点「模拟拖入发送」或直接点任意在线设备。' },
+  { id:'notify', label:'通知与收件', hint:'<b>轻量通知与收件体验</b> · 覆盖 4 种真实场景：后台审批小卡、自动接收大文件进度（菜单栏百分比 + 紧凑进度卡）、批量小图聚合、前台静默抑制。' },
+  { id:'share', label:'系统分享直发', hint:'<b>AirDrop 式轻量分享条</b> · 手机相册点分享后仅浮起一条紧凑胶囊，点一下「MacBook Pro」原地转进度，Mac 菜单栏就地展开「接受/拒绝」（无遮罩弹窗）。' },
+  { id:'incoming', label:'就地收发确认', hint:'<b>零弹窗就地收发</b> · Mac 端直接在浮窗顶部展开待接收卡片，点击「接受」原地变为进度条，传完滑入最近列表并可一键 Finder 定位。' },
+  { id:'pair', label:'浮窗内配对', hint:'<b>无弹窗内联配对</b> · 在 368px 浮窗内左右平滑切换进入配对视图（Push/Pop），扫码或轻点 8 位码即可复制。' },
+  { id:'empty', label:'首次空状态', hint:'<b>首次打开无设备状态</b> · 摒弃大插画与大弹窗，在 368px 浮窗与手机首屏直接给出扫码/输码主路径，3 秒完成配对。' }
+];
+
+const mkState = () => ({
+  scene:'main',
+  mobOS:'ios',
+  theme:'light',
+  macView:'root', // root | pair | detail
+  popoverOpen:true,
+  notifyMode:'float-ask', // float-ask | auto-large | batch-agg | fg-silent
+  autoDoneFile:'',
+  batchCount:0,
+  batchRunning:false,
+  mobSheet:null,  // null | pair | detail
+  showOfflineMac:false,
+  showOfflineMob:false,
+  detailMacId:'p1',
+  detailMobId:'c1',
+  dropHint:false,
+  transfer:null, // null | { dir:'in'|'out', peer:'iPhone 16 Pro', file:'登录流程录屏.mp4', size:'86.4 MB', status:'pending'|'running', pct:0 }
+  shareStatus:'idle', // idle | sending | done
+  copied:false,
+  toastMac:'',
+  toastMob:'',
+  macPeers:[
+    { id:'p1', name:'iPhone 16 Pro', icon:'phone', online:true, auto:false, sub:'局域网在线' },
+    { id:'p2', name:'Redmi Note 17 Pro', icon:'phone', online:true, auto:true, sub:'局域网在线' },
+    { id:'p3', name:'iPad Air', icon:'ipad', online:true, auto:false, sub:'局域网在线' },
+    { id:'p4', name:'Pixel 9', icon:'phone', online:false, auto:false, sub:'昨天 18:10 在线' },
+    { id:'p5', name:'Galaxy S24', icon:'phone', online:false, auto:false, sub:'3 天前在线' }
+  ],
+  mobPeers:[
+    { id:'c1', name:'MacBook Pro', icon:'mac', online:true, auto:false, sub:'192.168.1.18' },
+    { id:'c2', name:'MacBook Air', icon:'mac', online:true, auto:true, sub:'192.168.1.24' },
+    { id:'c3', name:'工作室 iMac', icon:'imac', online:true, auto:false, sub:'192.168.1.31' },
+    { id:'c4', name:'ThinkPad X1', icon:'mac', online:false, auto:false, sub:'离线' }
+  ],
+  recent:[
+    { name:'登录流程录屏.mp4', dir:'in', peer:'iPhone 16 Pro', size:'86.4 MB', time:'19:24', kind:'play' },
+    { name:'IMG_4829.HEIC', dir:'in', peer:'iPhone 16 Pro', size:'4.2 MB', time:'18:40', kind:'photo' },
+    { name:'app-debug-0.9.apk', dir:'out', peer:'Redmi Note 17 Pro', size:'18.6 MB', time:'17:15', kind:'file' }
+  ]
+});
+
+let st = mkState();
+let timer = null;
+let batchTimer = null;
+
+function toast(side, msg){
+  if(side==='mac') st.toastMac = msg; else st.toastMob = msg;
+  render();
+  setTimeout(()=>{
+    if(side==='mac' && st.toastMac===msg) st.toastMac='';
+    if(side==='mob' && st.toastMob===msg) st.toastMob='';
+    render();
+  }, 2200);
+}
+
+function setScene(id){
+  clearInterval(timer);
+  clearInterval(batchTimer);
+  st.scene = id;
+  st.macView = 'root';
+  st.popoverOpen = true;
+  st.mobSheet = null;
+  st.shareStatus = 'idle';
+  st.dropHint = false;
+  st.transfer = null;
+  st.batchCount = 0;
+  st.batchRunning = false;
+  if(id === 'incoming'){
+    st.transfer = { dir:'in', peer:'iPhone 16 Pro', file:'登录流程录屏.mp4', size:'86.4 MB', status:'pending', pct:0 };
+  } else if(id === 'pair'){
+    st.macView = 'pair';
+    st.mobSheet = 'pair';
+  } else if(id === 'notify'){
+    triggerNotifyMode('float-ask');
+    return;
+  }
+  render();
+}
+
+function triggerNotifyMode(mode){
+  clearInterval(timer);
+  clearInterval(batchTimer);
+  st.notifyMode = mode;
+  st.batchRunning = false;
+  st.batchCount = 0;
+  st.autoDoneFile = '';
+  st.transfer = null;
+  if(mode === 'float-ask'){
+    st.popoverOpen = false;
+    st.transfer = { dir:'in', peer:'iPhone 16 Pro', file:'登录流程录屏.mp4', size:'86.4 MB', status:'pending', pct:0 };
+    render();
+  } else if(mode === 'auto-large'){
+    st.popoverOpen = false;
+    st.transfer = { dir:'in', peer:'Redmi Note 17 Pro', file:'游戏性能录屏-4K.mp4', size:'256 MB', status:'running', auto:true, speed:'58.4 MB/s', pct:8 };
+    render();
+    timer = setInterval(()=>{
+      if(!st.transfer) return clearInterval(timer);
+      st.transfer.pct += 14;
+      if(st.transfer.pct >= 100){
+        clearInterval(timer);
+        st.autoDoneFile = st.transfer.file;
+        st.transfer = null;
+        render();
+      } else {
+        render();
+      }
+    }, 300);
+  } else if(mode === 'batch-agg'){
+    st.popoverOpen = false;
+    st.batchCount = 1;
+    st.batchRunning = true;
+    render();
+    batchTimer = setInterval(()=>{
+      st.batchCount++;
+      if(st.batchCount >= 6){
+        st.batchCount = 6;
+        st.batchRunning = false;
+        clearInterval(batchTimer);
+      }
+      render();
+    }, 420);
+  } else if(mode === 'fg-silent'){
+    st.popoverOpen = true;
+    st.macView = 'root';
+    st.transfer = { dir:'in', peer:'iPhone 16 Pro', file:'登录流程录屏.mp4', size:'86.4 MB', status:'pending', pct:0 };
+    render();
+  }
+}
+
+function runTransfer(fileName='登录流程录屏.mp4', size='86.4 MB', dir='in', peer='iPhone 16 Pro'){
+  clearInterval(timer);
+  st.transfer = { dir, peer, file:fileName, size, status:'running', pct:14 };
+  if(st.scene === 'share') st.shareStatus = 'sending';
+  render();
+  timer = setInterval(()=>{
+    if(!st.transfer) return clearInterval(timer);
+    st.transfer.pct += 18;
+    if(st.transfer.pct >= 100){
+      clearInterval(timer);
+      const done = st.transfer;
+      st.transfer = null;
+      st.recent.unshift({
+        name:done.file, dir:done.dir, peer:done.peer, size:done.size, time:'刚刚',
+        kind:done.file.endsWith('.mp4') ? 'play' : 'file'
+      });
+      if(st.recent.length > 4) st.recent.pop();
+      if(st.scene === 'share') st.shareStatus = 'done';
+      toast('mac', done.dir==='in' ? `已保存 ${done.file} 到今日文件夹` : `已发送 ${done.file} 给 ${done.peer}`);
+      toast('mob', done.dir==='in' ? '已送达 MacBook Pro' : `已收到 ${done.file}`);
+    } else {
+      render();
+    }
+  }, 260);
+}
+
+/* RENDER: macOS MENU BAR POPOVER */
+function renderMac(){
+  const online = st.macPeers.filter(p => p.online);
+  const offline = st.macPeers.filter(p => !p.online);
+  const det = st.macPeers.find(p => p.id === st.detailMacId) || st.macPeers[0];
+
+  let popInner = '';
+  if(st.scene === 'empty' && st.macView === 'root'){
+    popInner = `
+      <div class="pop-head">
+        <div class="pop-brand">
+          <span>局域互传</span>
+          <span class="pop-ip"><span class="dot on"></span><span class="mono">192.168.1.18</span></span>
+        </div>
+        <div class="pop-acts">
+          <button class="icon-btn" title="打开今日文件夹" data-act="mac-folder">${ic('folder',15)}</button>
+        </div>
+      </div>
+      <div class="sub-body" style="align-items:center;text-align:center;padding:18px 16px 20px">
+        <div style="font-size:14.5px;font-weight:650">配对你的第一台手机</div>
+        <div style="font-size:12px;color:var(--dim);margin-top:-6px">打开手机端「局域互传」扫一扫，30 天内免配对直传</div>
+        <div class="qr-wrap" style="margin:6px auto">${qrSVG()}</div>
+        <div class="code-pill" style="width:100%">
+          <div style="text-align:left">
+            <div class="f-lbl">8 位一次性配对码 · 01:58</div>
+            <div class="code-big mono">4829 7310</div>
+          </div>
+          <button class="btn-xs sec" style="flex:none;padding:0 11px" data-act="copy-code">
+            ${ic(st.copied ? 'check' : 'copy', 13)} ${st.copied ? '已复制' : '复制'}
+          </button>
+        </div>
+        <button class="btn-xs pri" style="width:100%;height:34px" data-act="back-main">模拟配对成功，进入设备列表 →</button>
+      </div>`;
+  } else if(st.macView === 'pair'){
+    popInner = `
+      <div class="sub-head">
+        <button class="back-btn" data-act="mac-back">${ic('chevL',15)} 返回</button>
+        <span class="sub-title">添加设备</span>
+        <span style="width:48px"></span>
+      </div>
+      <div class="sub-body">
+        <div class="qr-wrap">${qrSVG()}</div>
+        <div class="code-pill">
+          <div>
+            <div class="f-lbl">8 位配对码 · 01:58 有效</div>
+            <div class="code-big mono">4829 7310</div>
+          </div>
+          <button class="btn-xs sec" style="flex:none;padding:0 11px" data-act="copy-code">
+            ${ic(st.copied ? 'check' : 'copy', 13)} ${st.copied ? '已复制' : '复制'}
+          </button>
+        </div>
+        <div style="font-size:11.5px;color:var(--dim);text-align:center">
+          电脑地址 <span class="mono" style="color:var(--ink-2)">192.168.1.18:47831</span> · 仅限一台设备 · 30 天有效
+        </div>
+      </div>`;
+  } else if(st.macView === 'detail'){
+    popInner = `
+      <div class="sub-head">
+        <button class="back-btn" data-act="mac-back">${ic('chevL',15)} 返回</button>
+        <span class="sub-title">设备设置</span>
+        <button class="back-btn" data-act="mac-save">完成</button>
+      </div>
+      <div class="sub-body">
+        <div class="form-box">
+          <label class="f-lbl">设备备注</label>
+          <input class="f-inp" id="mac-nick" value="${det.name}">
+          <label class="f-lbl" style="margin-top:4px">接收此设备发来的文件</label>
+          <div class="perm-seg">
+            <button class="${!det.auto ? 'active' : ''}" data-act="mac-auto" data-v="0">点按接受</button>
+            <button class="${det.auto ? 'active' : ''}" data-act="mac-auto" data-v="1">完全接受</button>
+          </div>
+          <div style="font-size:11px;color:var(--dim);line-height:1.5">
+            ${det.auto ? '自动静默保存到今日文件夹，无需每次确认。' : '发来文件时在浮窗顶部提示，点击接受后开始传输。'}
+          </div>
+        </div>
+        <div class="form-box" style="flex-direction:row;align-items:center;justify-content:space-between;padding:10px 12px">
+          <div style="font-size:11.5px;color:var(--dim)">配对有效期剩余 <b style="color:var(--ink)">30 天</b></div>
+          <button style="font-size:12px;color:var(--danger);font-weight:580" data-act="mac-revoke">移除设备</button>
+        </div>
+      </div>`;
+  } else {
+    // Root lightweight popover view
+    let activeCard = '';
+    if(st.transfer){
+      const t = st.transfer;
+      if(t.status === 'pending'){
+        activeCard = `
+          <div class="inline-card incoming">
+            <div class="inline-top">
+              <div class="f-ico">${ic('play',15)}</div>
+              <div class="f-meta">
+                <div class="f-name">${t.file}</div>
+                <div class="f-sub">来自 ${t.peer} · ${t.size} · 剩余 54s</div>
+              </div>
+            </div>
+            <div class="inline-btns">
+              <button class="btn-xs sec" data-act="reject">拒绝</button>
+              <button class="btn-xs pri" data-act="accept">接受并保存</button>
+            </div>
+          </div>`;
+      } else {
+        activeCard = `
+          <div class="inline-card">
+            <div class="inline-top">
+              <div class="f-ico">${ic(t.dir==='in' ? 'down' : 'up', 15)}</div>
+              <div class="f-meta">
+                <div class="f-name">${t.file}</div>
+                <div class="f-sub">${t.dir==='in' ? '正在接收 · 来自' : '正在发送 · 发给'} ${t.peer}</div>
+              </div>
+              <button style="font-size:11.5px;color:var(--dim)" data-act="reject">取消</button>
+            </div>
+            <div class="prog-track"><div class="prog-fill" style="width:${t.pct}%"></div></div>
+            <div class="prog-row num"><b>${t.pct}%</b><span>42.8 MB/s · ${t.size}</span></div>
+          </div>`;
+      }
+    }
+
+    popInner = `
+      <div class="pop-head">
+        <div class="pop-brand">
+          <span>局域互传</span>
+          <span class="pop-ip"><span class="dot on"></span><span class="mono">192.168.1.18</span></span>
+        </div>
+        <div class="pop-acts">
+          <button class="icon-btn" title="打开今日文件夹" data-act="mac-folder">${ic('folder',15)}</button>
+          <button class="icon-btn accent" title="添加设备" data-act="mac-pair">${ic('plus',16)}</button>
+        </div>
+      </div>
+
+      <div class="pop-scroll">
+        ${st.scene==='notify' && st.notifyMode==='fg-silent' ? `
+          <div class="suppress-pill">${ic('check',12)} 浮窗在前台 · 已静默抑制系统横幅与重复响铃</div>
+        ` : ''}
+        ${activeCard}
+
+        <div class="sec-lbl">
+          <span>在线设备 (${online.length})</span>
+          <span style="font-weight:450;color:var(--dim-2)">点按或拖入即发</span>
+        </div>
+        <div class="list-group">
+          ${online.map(p => `
+            <div class="dev-row ${st.dropHint ? 'drop-ready' : ''}" data-act="mac-send-to" data-id="${p.id}">
+              <div class="dev-glyph">
+                ${ic(p.icon, 16)}
+                <span class="online-pip"></span>
+              </div>
+              <div class="dev-info">
+                <div class="dev-name">
+                  <span>${p.name}</span>
+                  ${p.auto ? '<span class="auto-tag">自动接收</span>' : ''}
+                </div>
+                <div class="dev-sub">${st.dropHint ? '松开立即发送 build-0.9.apk' : p.sub}</div>
+              </div>
+              <button class="row-send" data-act="mac-send-to" data-id="${p.id}">发送</button>
+              <button class="row-chev" title="设备设置" data-act="mac-detail" data-id="${p.id}">${ic('chevR',14)}</button>
+            </div>
+          `).join('')}
+
+          ${offline.length ? `
+            <button class="offline-toggle" data-act="toggle-off-mac">
+              <span>${offline.length} 台离线设备</span>
+              ${ic(st.showOfflineMac ? 'chevD' : 'chevR', 13)}
+            </button>
+            ${st.showOfflineMac ? offline.map(p => `
+              <div class="dev-row off" data-act="mac-detail" data-id="${p.id}">
+                <div class="dev-glyph">${ic(p.icon, 16)}</div>
+                <div class="dev-info">
+                  <div class="dev-name"><span>${p.name}</span></div>
+                  <div class="dev-sub">${p.sub}</div>
+                </div>
+                <button class="row-chev">${ic('chevR',14)}</button>
+              </div>
+            `).join('') : ''}
+          ` : ''}
+        </div>
+
+        <div class="sec-lbl">
+          <span>最近传输</span>
+          <button style="font-size:11px;color:var(--accent)" data-act="mac-folder">今日文件夹 ›</button>
+        </div>
+        <div class="list-group">
+          ${st.recent.slice(0,3).map(r => `
+            <div class="rec-row" data-act="mac-reveal" data-name="${r.name}">
+              <div class="f-ico ${r.kind==='photo'?'photo':r.kind==='file'?'apk':''}" style="width:28px;height:28px;border-radius:7px">
+                ${ic(r.kind, 13)}
+              </div>
+              <div class="f-meta">
+                <div class="f-name" style="font-size:12px">${r.name}</div>
+                <div class="f-sub">${r.dir==='in' ? '↓ 来自' : '↑ 发给'} ${r.peer} · ${r.size} · ${r.time}</div>
+              </div>
+              <span class="rec-act">Finder</span>
+            </div>
+          `).join('')}
+        </div>
+      </div>`;
+  }
+
+  return `
+    <div class="mac-desktop">
+      <div class="mac-menubar">
+        <div class="mb-left">
+          <span style="font-size:14px"></span>
+          <b>Finder</b>
+          <span style="opacity:.7">文件</span>
+          <span style="opacity:.7">编辑</span>
+        </div>
+        <div class="mb-right">
+          <div class="mb-app-icon ${st.transfer || st.batchCount > 0 ? 'pulsing' : ''}" style="cursor:pointer" data-act="toggle-popover" title="点击展开/收起菜单栏浮窗">
+            ${ic('arrows',12)}
+            ${st.transfer ? `<span class="num">${st.transfer.status==='running' ? st.transfer.pct+'%' : '1 待收'}</span>` : st.batchCount > 0 ? `<span class="num">+${st.batchCount}</span>` : ''}
+          </div>
+          <span style="opacity:.75">19:42</span>
+        </div>
+      </div>
+
+      ${st.scene === 'notify' ? `
+        <div class="sim-panel">
+          <div class="df-label">点击切换通知场景</div>
+          <button class="sim-btn ${st.notifyMode==='float-ask'?'active':''}" data-act="sim-notify" data-mode="float-ask">
+            <span>① 后台来件 · 审批小卡</span>
+            <small>免展开系统通知，一眼点接受/拒绝，原地变进度</small>
+          </button>
+          <button class="sim-btn ${st.notifyMode==='auto-large'?'active':''}" data-act="sim-notify" data-mode="auto-large">
+            <span>② 自动接收 · 256MB 大录屏</span>
+            <small>「完全接受」大文件：菜单栏显示百分比 + 滑出低打扰进度卡（可取消）</small>
+          </button>
+          <button class="sim-btn ${st.notifyMode==='batch-agg'?'active':''}" data-act="sim-notify" data-mode="batch-agg">
+            <span>③ 自动接收 · 6 张小图聚合</span>
+            <small>小文件瞬时完成跳过进度条，复用 1 张卡片叠加计数</small>
+          </button>
+          <button class="sim-btn ${st.notifyMode==='fg-silent'?'active':''}" data-act="sim-notify" data-mode="fg-silent">
+            <span>④ 浮窗已展开 · 前台静默</span>
+            <small>前台可见时抑制系统横幅与响铃，仅浮窗内就地提示</small>
+          </button>
+        </div>
+      ` : `
+        <div class="desktop-file">
+          <div class="df-label">桌面快捷体验</div>
+          <div class="df-chip" data-act="toggle-drop">
+            <div class="f-ico apk" style="width:28px;height:28px;border-radius:7px">${ic('file',14)}</div>
+            <div class="f-meta">
+              <div class="f-name" style="font-size:11.5px">build-0.9.apk</div>
+              <div class="f-sub">18.6 MB</div>
+            </div>
+          </div>
+          <button class="df-btn" data-act="toggle-drop">
+            ${st.dropHint ? '点右侧任意设备发送 →' : '模拟拖入文件到浮窗'}
+          </button>
+        </div>
+      `}
+
+      ${st.popoverOpen ? `
+        <div class="popover-anchor">
+          <div class="pop-caret"></div>
+          <div class="mac-popover">
+            ${popInner}
+          </div>
+        </div>
+      ` : `
+        <div class="float-stack">
+          ${st.transfer ? (st.transfer.status === 'pending' ? `
+            <div class="air-card">
+              <div class="air-head">
+                <span class="air-badge">${ic('arrows',13)} 局域互传 · 发来文件</span>
+                <span class="air-timer mono">54s</span>
+              </div>
+              <div class="inline-top">
+                <div class="f-ico">${ic('play',15)}</div>
+                <div class="f-meta">
+                  <div class="f-name">${st.transfer.file}</div>
+                  <div class="f-sub">来自 ${st.transfer.peer} · ${st.transfer.size}</div>
+                </div>
+              </div>
+              <div class="inline-btns">
+                <button class="btn-xs sec" data-act="reject">拒绝</button>
+                <button class="btn-xs pri" data-act="accept">接受并保存</button>
+              </div>
+            </div>
+          ` : `
+            <div class="air-card">
+              <div class="air-head">
+                <span class="air-badge" style="color:${st.transfer.auto ? 'var(--online)' : 'var(--accent)'}">
+                  ${ic('down',13)} ${st.transfer.auto ? '自动接收中 · 无需确认' : '正在接收'} · ${st.transfer.peer}
+                </span>
+                <button style="font-size:11px;color:var(--dim)" data-act="reject">取消</button>
+              </div>
+              <div class="f-name">${st.transfer.file}</div>
+              <div class="prog-track"><div class="prog-fill" style="width:${st.transfer.pct}%;background:${st.transfer.auto ? 'var(--online)' : 'var(--accent)'}"></div></div>
+              <div class="prog-row num"><b style="color:${st.transfer.auto ? 'var(--online)' : 'var(--accent)'}">${st.transfer.pct}%</b><span>${st.transfer.speed || '42.8 MB/s'} · ${st.transfer.size}</span></div>
+            </div>
+          `) : st.batchCount > 0 ? `
+            <div class="air-card">
+              <div class="air-head">
+                <span class="air-badge" style="color:var(--online)">${ic('check',13)} 已自动保存到今日文件夹</span>
+                <span class="agg-count num">${st.batchCount}</span>
+              </div>
+              <div class="f-name">已收到 iPhone 16 Pro 的 ${st.batchCount} 个文件${st.batchRunning ? '…' : ''}</div>
+              <div class="f-sub" style="margin-top:2px">IMG_4830.PNG 等 · 同设备短时合并为 1 条通知，仅轻响 1 次</div>
+              <div class="thumb-stack">
+                ${Array.from({length:st.batchCount}).map((_,i)=>{
+                  const cols=['#4A7EC7','#3B8272','#585A82','#7C6B5C','#5C646E','#3A6073'];
+                  return `<div class="thumb-sq" style="background:${cols[i%cols.length]}"></div>`;
+                }).join('')}
+              </div>
+              <div class="inline-btns">
+                <button class="btn-xs sec" data-act="sim-notify" data-mode="batch-agg">重播 6 连发</button>
+                <button class="btn-xs pri" data-act="mac-folder">打开今日文件夹</button>
+              </div>
+            </div>
+          ` : `
+            <div class="air-card">
+              <div class="air-head">
+                <span class="air-badge" style="color:var(--online)">${ic('check',13)} ${st.autoDoneFile ? '已自动保存' : '接收完成'}</span>
+                <button style="font-size:11px;color:var(--dim)" data-act="toggle-popover">打开浮窗</button>
+              </div>
+              <div class="inline-top">
+                <div class="f-ico">${ic('play',15)}</div>
+                <div class="f-meta">
+                  <div class="f-name">${st.autoDoneFile || '登录流程录屏.mp4'}</div>
+                  <div class="f-sub">已保存至 下载 / LAN P2P / 今日</div>
+                </div>
+              </div>
+              <div class="inline-btns">
+                ${st.autoDoneFile ? '<button class="btn-xs sec" data-act="sim-notify" data-mode="auto-large">重播大文件</button>' : ''}
+                <button class="btn-xs pri" data-act="mac-folder">在 Finder 中显示</button>
+              </div>
+            </div>
+          `}
+        </div>
+      `}
+
+      ${st.toastMac ? `<div class="toast">${st.toastMac}</div>` : ''}
+    </div>`;
+}
+
+/* RENDER: MOBILE (iOS or Android) */
+function renderMobile(){
+  const isIOS = st.mobOS === 'ios';
+  const online = st.mobPeers.filter(p => p.online);
+  const offline = st.mobPeers.filter(p => !p.online);
+  const det = st.mobPeers.find(p => p.id === st.detailMobId) || st.mobPeers[0];
+
+  const statusBar = `
+    <div class="p-status">
+      <span>19:32</span>
+      <div class="${isIOS ? 'island' : 'punch'}"></div>
+      <span style="font-size:11.5px;opacity:.8">${isIOS ? '5G 100%' : 'Wi-Fi 100%'}</span>
+    </div>`;
+
+  // Ultra-light AirDrop-style Share Bar
+  if(st.scene === 'share'){
+    const grads = [
+      'linear-gradient(135deg,#2C3E50,#4CA1AF)','linear-gradient(135deg,#3A6073,#16222A)','linear-gradient(135deg,#6190E8,#A7BFE8)',
+      'linear-gradient(135deg,#434343,#111)','linear-gradient(135deg,#283E51,#4B79A1)','linear-gradient(135deg,#536976,#292E49)',
+      'linear-gradient(135deg,#757F9A,#D7DDE8)','linear-gradient(135deg,#1F4037,#99F2C8)','linear-gradient(135deg,#485563,#29323C)',
+      'linear-gradient(135deg,#373B44,#4286F4)','linear-gradient(135deg,#2B5876,#4E4376)','linear-gradient(135deg,#606C88,#3F4C6B)'
+    ];
+    return `
+      <div class="phone ${isIOS ? 'ios' : 'android'}">
+        ${statusBar}
+        <div class="photos-bg">
+          ${grads.map((g,i)=>`<div class="ph-cell ${i===1?'sel':''}" style="background:${g}"></div>`).join('')}
+        </div>
+        <div class="share-scrim">
+          <div class="share-bar">
+            <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px">
+              <div class="f-ico" style="width:32px;height:32px">${ic('play',14)}</div>
+              <div class="f-meta">
+                <div class="f-name">登录流程录屏.mp4</div>
+                <div class="f-sub">86.4 MB · 轻点下方电脑即刻发送</div>
+              </div>
+              <button class="icon-btn" data-act="back-main">${ic('close',14)}</button>
+            </div>
+            <div class="peer-rail">
+              ${online.map((p, idx) => {
+                const isTarget = idx === 0;
+                const cls = isTarget && st.shareStatus==='sending' ? 'sending' : isTarget && st.shareStatus==='done' ? 'done' : '';
+                const sub = isTarget && st.shareStatus==='sending' ? `${st.transfer ? st.transfer.pct : 60}%` : isTarget && st.shareStatus==='done' ? '已送达' : '在线';
+                return `
+                  <div class="peer-bubble" data-act="share-tap" data-id="${p.id}">
+                    <div class="peer-ring ${cls}">
+                      ${isTarget && st.shareStatus==='done' ? ic('check',22) : ic(p.icon,22)}
+                    </div>
+                    <div class="peer-lbl">${p.name}</div>
+                    <div class="peer-sub num" style="color:${cls==='done'?'var(--online)':cls==='sending'?'var(--accent)':'var(--dim)'}">${sub}</div>
+                  </div>`;
+              }).join('')}
+            </div>
+          </div>
+        </div>
+        <div class="home-bar"></div>
+        ${st.toastMob ? `<div class="toast">${st.toastMob}</div>` : ''}
+      </div>`;
+  }
+
+  // Mobile Lightweight Sheet (Pair / Detail)
+  let sheet = '';
+  if(st.mobSheet === 'pair'){
+    sheet = `
+      <div class="mob-sheet-scrim" data-act="close-mob-sheet">
+        <div class="mob-sheet" onclick="event.stopPropagation()">
+          <div class="grabber"></div>
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px">
+            <b style="font-size:15.5px">添加电脑</b>
+            <button class="icon-btn" data-act="close-mob-sheet">${ic('close',14)}</button>
+          </div>
+          <button class="btn-xs pri" style="width:100%;height:38px;margin-bottom:10px" data-act="mob-paired">${ic('qr',15)} 扫描 Mac 二维码</button>
+          <div class="form-box" style="background:var(--canvas)">
+            <span class="f-lbl">或输入 8 位配对码</span>
+            <input class="f-inp mono" value="192.168.1.18:47831">
+            <input class="f-inp mono" value="4829 7310">
+            <button class="btn-xs sec" style="height:34px;background:var(--surface)" data-act="mob-paired">连接并配对</button>
+          </div>
+        </div>
+      </div>`;
+  } else if(st.mobSheet === 'detail'){
+    sheet = `
+      <div class="mob-sheet-scrim" data-act="close-mob-sheet">
+        <div class="mob-sheet" onclick="event.stopPropagation()">
+          <div class="grabber"></div>
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px">
+            <b style="font-size:15.5px">${det.name}</b>
+            <button class="icon-btn" data-act="close-mob-sheet">${ic('close',14)}</button>
+          </div>
+          <div class="form-box" style="background:var(--canvas)">
+            <span class="f-lbl">接收这台电脑回传的文件</span>
+            <div class="perm-seg">
+              <button class="${!det.auto?'active':''}" data-act="mob-auto" data-v="0">点按接受</button>
+              <button class="${det.auto?'active':''}" data-act="mob-auto" data-v="1">完全接受</button>
+            </div>
+            <div style="font-size:11px;color:var(--dim)">${det.auto ? '自动保存到本机下载目录。' : '每次回传需点按确认。'}</div>
+          </div>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-top:12px;font-size:12px;color:var(--dim)">
+            <span>配对剩余 30 天</span>
+            <button style="color:var(--danger);font-weight:580" data-act="close-mob-sheet">移除设备</button>
+          </div>
+        </div>
+      </div>`;
+  }
+
+  // Empty First-Run State on Mobile
+  if(st.scene === 'empty'){
+    return `
+      <div class="phone ${isIOS ? 'ios' : 'android'}">
+        ${statusBar}
+        <div class="p-nav"><h2>局域互传</h2></div>
+        <div class="p-body" style="justify-content:center;align-items:center;text-align:center;padding-bottom:64px">
+          <div style="width:60px;height:60px;border-radius:18px;background:var(--accent-soft);color:var(--accent);display:grid;place-items:center;margin-bottom:4px">
+            ${ic('arrows',28)}
+          </div>
+          <div style="font-size:18px;font-weight:700;letter-spacing:-.3px">连接你的第一台电脑</div>
+          <div style="font-size:12.5px;color:var(--dim);max-width:248px;line-height:1.55;margin-top:-6px">
+            在同局域网的 Mac 菜单栏打开「局域互传」，扫码即可在 30 天内免配对直传文件。
+          </div>
+          <div style="width:100%;display:flex;flex-direction:column;gap:9px;margin-top:10px">
+            <button class="btn-xs pri" style="height:42px;border-radius:12px;font-size:13.5px" data-act="back-main">${ic('qr',16)} 扫描 Mac 二维码</button>
+            <button class="btn-xs sec" style="height:40px;border-radius:12px;font-size:13px" data-act="mob-pair">输入 8 位配对码或粘贴邀请</button>
+          </div>
+        </div>
+        <div class="home-bar"></div>
+        ${sheet}
+      </div>`;
+  }
+
+  return `
+    <div class="phone ${isIOS ? 'ios' : 'android'}">
+      ${statusBar}
+      ${st.scene === 'notify' && st.notifyMode === 'batch-agg' ? `
+        <div class="mob-banner">
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px">
+            <span style="font-size:11px;font-weight:620;color:var(--accent);display:inline-flex;align-items:center;gap:4px">${ic('arrows',12)} 局域互传</span>
+            <span style="font-size:10.5px;color:var(--dim)">刚刚 · 已聚合</span>
+          </div>
+          <div style="font-size:12.5px;font-weight:600">已发送 ${st.batchCount || 6} 个文件给 MacBook Pro</div>
+          <div style="font-size:11px;color:var(--dim);margin-top:1px">多文件合并为单条完成提示，不刷屏通知栏</div>
+        </div>
+      ` : ''}
+      <div class="p-nav">
+        <h2>局域互传</h2>
+        <button class="p-add" data-act="mob-pair">${ic('plus',13)} 添加</button>
+      </div>
+
+      <div class="p-body">
+        ${st.transfer ? `
+          <div class="inline-card">
+            <div class="inline-top">
+              <div class="f-ico">${ic('up',15)}</div>
+              <div class="f-meta">
+                <div class="f-name">${st.transfer.file}</div>
+                <div class="f-sub">${st.transfer.status==='pending' ? '等待 MacBook Pro 接受…' : `正在发送 · ${st.transfer.pct}%`}</div>
+              </div>
+              <button style="font-size:11.5px;color:var(--dim)" data-act="reject">取消</button>
+            </div>
+            ${st.transfer.status==='running' ? `<div class="prog-track"><div class="prog-fill" style="width:${st.transfer.pct}%"></div></div>` : ''}
+          </div>` : ''}
+
+        <div class="quick-strip">
+          <button class="q-pill" data-act="mob-quick-send">
+            <span class="q-ic">${ic('photo',15)}</span>发照片/录屏
+          </button>
+          <button class="q-pill" data-act="mob-quick-send">
+            <span class="q-ic">${ic('file',15)}</span>发文件
+          </button>
+          <button class="q-pill" data-act="mob-pair">
+            <span class="q-ic">${ic('qr',15)}</span>扫码配对
+          </button>
+        </div>
+
+        <div class="sec-lbl">
+          <span>在线电脑 (${online.length})</span>
+          <span style="font-weight:450;color:var(--dim-2)">轻点直接发送</span>
+        </div>
+        <div class="list-group">
+          ${online.map(p => `
+            <div class="dev-row" data-act="mob-send-to" data-id="${p.id}">
+              <div class="dev-glyph">
+                ${ic(p.icon, 16)}
+                <span class="online-pip"></span>
+              </div>
+              <div class="dev-info">
+                <div class="dev-name">
+                  <span>${p.name}</span>
+                  ${p.auto ? '<span class="auto-tag">自动</span>' : ''}
+                </div>
+                <div class="dev-sub">${p.sub}</div>
+              </div>
+              <button class="row-chev" data-act="mob-detail" data-id="${p.id}">${ic('chevR',14)}</button>
+            </div>
+          `).join('')}
+          ${offline.length ? `
+            <button class="offline-toggle" data-act="toggle-off-mob">
+              <span>${offline.length} 台离线设备</span>
+              ${ic(st.showOfflineMob ? 'chevD' : 'chevR', 13)}
+            </button>
+            ${st.showOfflineMob ? offline.map(p => `
+              <div class="dev-row off" data-act="mob-detail" data-id="${p.id}">
+                <div class="dev-glyph">${ic(p.icon,16)}</div>
+                <div class="dev-info"><div class="dev-name"><span>${p.name}</span></div><div class="dev-sub">${p.sub}</div></div>
+              </div>
+            `).join('') : ''}
+          ` : ''}
+        </div>
+
+        <div class="sec-lbl"><span>最近动态</span></div>
+        <div class="list-group">
+          ${st.recent.slice(0,3).map(r => `
+            <div class="rec-row">
+              <div class="f-ico ${r.kind==='photo'?'photo':r.kind==='file'?'apk':''}" style="width:28px;height:28px;border-radius:7px">
+                ${ic(r.kind,13)}
+              </div>
+              <div class="f-meta">
+                <div class="f-name" style="font-size:12px">${r.name}</div>
+                <div class="f-sub">${r.dir==='in'?'↑ 发给':'↓ 来自'} MacBook Pro · ${r.size} · ${r.time}</div>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      </div>
+
+      <div class="home-bar"></div>
+      ${sheet}
+      ${st.toastMob ? `<div class="toast">${st.toastMob}</div>` : ''}
+    </div>`;
+}
+
+function render(){
+  document.documentElement.setAttribute('data-theme', st.theme);
+  $('#scene-seg').innerHTML = SCENES.map(s =>
+    `<button class="${st.scene===s.id?'active':''}" data-scene="${s.id}">${s.label}</button>`
+  ).join('');
+  document.querySelectorAll('#mob-seg button').forEach(b => b.classList.toggle('active', b.dataset.mob === st.mobOS));
+  $('#theme-btn').innerHTML = st.theme==='light' ? `${ic('moon',13)} 深色` : `${ic('sun',13)} 浅色`;
+  const cur = SCENES.find(s => s.id === st.scene);
+  $('#hint-text').innerHTML = cur ? cur.hint : '';
+
+  $('#stage').innerHTML = `
+    <section class="col">
+      <div class="cap">${ic('mac',14)} <b>macOS 菜单栏浮窗</b><span class="sep"></span><span>368px 轻量常驻 · 零弹窗就地交互</span></div>
+      ${renderMac()}
+    </section>
+    <section class="col">
+      <div class="cap">${ic('phone',14)} <b>${st.mobOS==='ios'?'iOS':'Android'} 极简单页</b><span class="sep"></span><span>${st.scene==='share'?'AirDrop 式快捷分享条':'无多 Tab · 快捷直发'}</span></div>
+      ${renderMobile()}
+    </section>`;
+}
+
+document.addEventListener('click', e => {
+  const sc = e.target.closest('[data-scene]');
+  if(sc){ setScene(sc.dataset.scene); return; }
+  const mb = e.target.closest('[data-mob]');
+  if(mb){ st.mobOS = mb.dataset.mob; render(); return; }
+  if(e.target.closest('#theme-btn')){ st.theme = st.theme==='light'?'dark':'light'; render(); return; }
+  if(e.target.closest('#reset-btn')){ clearInterval(timer); const t=st.theme,m=st.mobOS; st=mkState(); st.theme=t; st.mobOS=m; render(); return; }
+
+  const a = e.target.closest('[data-act]');
+  if(!a) return;
+  const act = a.dataset.act;
+
+  if(act==='mac-pair'){ st.popoverOpen=true; st.macView='pair'; render(); }
+  else if(act==='toggle-popover'){ st.popoverOpen=!st.popoverOpen; render(); }
+  else if(act==='sim-notify'){ triggerNotifyMode(a.dataset.mode); }
+  else if(act==='mac-back'){ st.macView='root'; render(); }
+  else if(act==='mac-detail'){ e.stopPropagation(); st.detailMacId=a.dataset.id; st.macView='detail'; render(); }
+  else if(act==='mac-auto'){ const p=st.macPeers.find(x=>x.id===st.detailMacId); if(p) p.auto=a.dataset.v==='1'; render(); }
+  else if(act==='mac-save'){
+    const inp=$('#mac-nick'); const p=st.macPeers.find(x=>x.id===st.detailMacId);
+    if(p && inp && inp.value.trim()) p.name=inp.value.trim();
+    st.macView='root'; toast('mac','设备设置已保存');
+  }
+  else if(act==='mac-revoke'){ st.macView='root'; toast('mac','演示模式：已移除设备'); }
+  else if(act==='copy-code'){ st.copied=true; render(); toast('mac','已复制 8 位配对码'); }
+  else if(act==='toggle-off-mac'){ st.showOfflineMac=!st.showOfflineMac; render(); }
+  else if(act==='toggle-off-mob'){ st.showOfflineMob=!st.showOfflineMob; render(); }
+  else if(act==='toggle-drop'){ st.dropHint=!st.dropHint; st.macView='root'; render(); }
+  else if(act==='mac-send-to'){
+    const p=st.macPeers.find(x=>x.id===a.dataset.id);
+    if(!p) return;
+    const fname = st.dropHint ? 'build-0.9.apk' : '测试包-0.9.apk';
+    st.dropHint = false;
+    runTransfer(fname, '18.6 MB', 'out', p.name);
+  }
+  else if(act==='mac-folder'){ toast('mac','已在 Finder 打开今日文件夹'); }
+  else if(act==='mac-reveal'){ toast('mac',`已在 Finder 定位 ${a.dataset.name}`); }
+  else if(act==='accept'){ runTransfer('登录流程录屏.mp4','86.4 MB','in','iPhone 16 Pro'); }
+  else if(act==='reject'){ clearInterval(timer); st.transfer=null; st.shareStatus='idle'; toast('mac','已取消传输'); toast('mob','传输已取消'); }
+  else if(act==='mob-pair'){ st.mobSheet='pair'; render(); }
+  else if(act==='mob-detail'){ e.stopPropagation(); st.detailMobId=a.dataset.id; st.mobSheet='detail'; render(); }
+  else if(act==='mob-auto'){ const p=st.mobPeers.find(x=>x.id===st.detailMobId); if(p) p.auto=a.dataset.v==='1'; render(); }
+  else if(act==='close-mob-sheet'){ st.mobSheet=null; render(); }
+  else if(act==='mob-paired'){ st.mobSheet=null; st.macView='root'; toast('mob','已与 MacBook Pro 配对'); toast('mac','新设备已加入'); }
+  else if(act==='mob-send-to' || act==='mob-quick-send'){
+    st.macView='root';
+    st.transfer = { dir:'in', peer:st.mobOS==='ios'?'iPhone 16 Pro':'Redmi Note 17 Pro', file:'登录流程录屏.mp4', size:'86.4 MB', status:'pending', pct:0 };
+    render();
+  }
+  else if(act==='share-tap'){
+    st.macView='root';
+    st.shareStatus='sending';
+    st.transfer = { dir:'in', peer:st.mobOS==='ios'?'iPhone 16 Pro':'Redmi Note 17 Pro', file:'登录流程录屏.mp4', size:'86.4 MB', status:'pending', pct:0 };
+    render();
+    toast('mob','已发起发送，请在 Mac 浮窗点「接受」');
+  }
+  else if(act==='back-main'){ setScene('main'); }
+});
+
+render();
+</script>
+</body>
+</html>

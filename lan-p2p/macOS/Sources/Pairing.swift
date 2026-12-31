@@ -4,6 +4,8 @@ import CoreImage.CIFilterBuiltins
 
 struct Pairing: View {
     @ObservedObject var hub: Hub
+    @ObservedObject private var l10n = L10n.shared
+    var embedded = false
     @State private var copied = false
 
     private var seconds: Int {
@@ -20,67 +22,95 @@ struct Pairing: View {
     }
 
     var body: some View {
-        VStack(alignment:.leading,spacing:22) {
-            HStack {
-                Text("添加设备").font(.system(size:21,weight:.semibold))
-                Spacer()
-                Button { hub.dismiss() } label: {
-                    Image(systemName:"xmark.circle.fill").font(.system(size:20)).foregroundStyle(.secondary)
-                }.buttonStyle(.plain).keyboardShortcut(.cancelAction)
-            }
-            Text("在同一局域网内打开手机上的「局域互传」，任选一种方式配对。")
-                .foregroundStyle(.secondary).padding(.top,-12)
-            if let info = hub.invitation, seconds > 0 {
-                HStack(spacing:28) {
-                    VStack(spacing:12) {
-                        if let image = qr(info.token) {
-                            Image(decorative:image,scale:1).interpolation(.none).resizable()
-                                .frame(width:164,height:164).padding(15).background(.white)
-                                .clipShape(RoundedRectangle(cornerRadius:12))
-                                .overlay(RoundedRectangle(cornerRadius:12).stroke(Color.subtle))
+        VStack(spacing: 0) {
+            if !embedded {
+                HStack {
+                    Button { hub.dismiss() } label: {
+                        HStack(spacing: 3) {
+                            Image(systemName: "chevron.left").font(.system(size: 12, weight: .semibold))
+                            Text(l10n.t("返回", "Back"))
                         }
-                        Label("扫码配对",systemImage:"qrcode.viewfinder").font(.headline)
+                    }.buttonStyle(.plain).foregroundStyle(Color.brand).keyboardShortcut(.cancelAction)
+                    Spacer()
+                    Text(l10n.t("添加设备", "Add Device")).font(.system(size: 13, weight: .semibold))
+                    Spacer()
+                    Button { copied = false; hub.renew() } label: {
+                        Image(systemName: "arrow.clockwise").font(.system(size: 12, weight: .medium))
+                    }.buttonStyle(.plain).foregroundStyle(Color.secondary).disabled(hub.invitation == nil).help("刷新邀请")
+                }
+                .padding(.horizontal, 12).frame(height: 44)
+                Divider()
+            }
+
+            VStack(spacing: 14) {
+                if embedded {
+                    Text(l10n.t("配对你的第一台手机", "Pair your first phone"))
+                        .font(.system(size: 15, weight: .semibold))
+                    Text(l10n.t("打开手机端「局域互传」扫一扫，30 天内免配对直传", "Scan from LAN P2P on your phone. Valid for 30 days."))
+                        .font(.system(size: 12)).foregroundStyle(Color.secondary)
+                        .multilineTextAlignment(.center)
+                } else {
+                    Text(l10n.t("在同一局域网打开手机端「局域互传」，扫码或输码配对。", "Open LAN P2P on your phone on the same Wi-Fi to scan or enter the code."))
+                        .font(.system(size: 12)).foregroundStyle(Color.secondary)
+                        .multilineTextAlignment(.center)
+                }
+
+                if let info = hub.invitation, seconds > 0 {
+                    if let image = qr(info.token) {
+                        Image(decorative: image, scale: 1).interpolation(.none).resizable()
+                            .frame(width: 148, height: 148)
+                            .padding(10)
+                            .background(Color.white, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Color.black.opacity(0.08), lineWidth: 0.5))
+                            .shadow(color: .black.opacity(0.06), radius: 8, y: 3)
                     }
-                    Divider().frame(height:190)
-                    VStack(alignment:.leading,spacing:9) {
-                        Label("输入配对码",systemImage:"number.square").font(.headline)
-                        Text("电脑地址").font(.caption).foregroundStyle(.secondary).padding(.top,10)
-                        Text(hub.address).font(.system(size:15,weight:.medium,design:.monospaced))
-                            .textSelection(.enabled)
-                        Text("8 位配对码").font(.caption).foregroundStyle(.secondary).padding(.top,8)
-                        Text("\(info.code.prefix(4)) \(info.code.suffix(4))")
-                            .font(.system(size:33,weight:.bold,design:.monospaced))
-                            .tracking(1.3).textSelection(.enabled)
+
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("8 位配对码 · \(String(format: "%02d:%02d", seconds / 60, seconds % 60))")
+                                .font(.system(size: 11)).foregroundStyle(Color.secondary).monospacedDigit()
+                            Text("\(info.code.prefix(4)) \(info.code.suffix(4))")
+                                .font(.system(size: 22, weight: .bold, design: .monospaced))
+                                .tracking(1.5).textSelection(.enabled)
+                        }
+                        Spacer()
                         Button {
                             NSPasteboard.general.clearContents()
-                            NSPasteboard.general.setString(info.token,forType:.string)
+                            NSPasteboard.general.setString(info.token, forType: .string)
                             copied = true
                         } label: {
-                            Label(copied ? "已复制完整邀请" : "复制完整邀请",systemImage:copied ? "checkmark" : "doc.on.doc")
-                        }.buttonStyle(.link).disabled(hub.isPreview)
-                    }.frame(maxWidth:.infinity,alignment:.leading)
-                }.frame(height:230)
-            } else {
-                VStack(spacing:14) {
-                    if hub.invitation == nil {
-                        ProgressView().controlSize(.small)
-                        Text("正在生成一次性邀请…")
-                    } else {
-                        Image(systemName:"clock.badge.exclamationmark").font(.largeTitle).foregroundStyle(.secondary)
-                        Text("邀请已过期，请刷新后重试")
+                            Label(copied ? "已复制" : "复制", systemImage: copied ? "checkmark" : "doc.on.doc")
+                        }.buttonStyle(ActionStyle()).disabled(hub.isPreview)
                     }
-                }.frame(maxWidth:.infinity).frame(height:230)
+                    .padding(11)
+                    .background(Color.surface, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).stroke(Color.subtle, lineWidth: 0.5))
+
+                    Text("电脑地址 \(hub.address) · 仅限一台设备 · 30 天有效")
+                        .font(.system(size: 11)).foregroundStyle(Color.secondary)
+                        .monospacedDigit().textSelection(.enabled)
+                } else {
+                    VStack(spacing: 10) {
+                        if hub.invitation == nil {
+                            ProgressView().controlSize(.small)
+                            Text("正在生成一次性邀请…").font(.system(size: 12)).foregroundStyle(Color.secondary)
+                        } else {
+                            Image(systemName: "clock.badge.exclamationmark").font(.title2).foregroundStyle(Color.secondary)
+                            Text("邀请已过期").font(.system(size: 13, weight: .medium))
+                            Button("刷新邀请") { copied = false; hub.renew() }.buttonStyle(ActionStyle(primary: true))
+                        }
+                    }.frame(height: 180)
+                }
             }
-            Divider()
-            HStack {
-                Label(String(format:"%02d:%02d",seconds/60,seconds%60),systemImage:"clock")
-                    .monospacedDigit().fontWeight(.medium)
-                Text("仅限一台设备 · 配对后 30 天有效").foregroundStyle(.secondary)
-                Spacer()
-                Button { copied = false; hub.renew() } label: {
-                    Label("刷新邀请",systemImage:"arrow.clockwise")
-                }.buttonStyle(ActionStyle()).disabled(hub.invitation == nil)
+            .padding(.horizontal, 14)
+            .padding(.top, embedded ? 4 : 16)
+            .padding(.bottom, 16)
+            if !embedded {
+                Spacer(minLength: 0)
             }
-        }.padding(28).frame(width:595)
+        }
+        .onAppear {
+            if embedded && hub.invitation == nil && hub.listening { hub.renew() }
+        }
     }
 }

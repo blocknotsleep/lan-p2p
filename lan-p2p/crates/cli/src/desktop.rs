@@ -1,7 +1,7 @@
 //! JSON lines over private pipes between the signed desktop helper and SwiftUI.
 //! A decision applies to exactly one incoming request. No network management API.
 use anyhow::{Context, Result, ensure};
-use lan_p2p_core::node::{Event, Node, Peer};
+use lan_p2p_core::node::{Approval, Event, Node, Peer};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{
@@ -27,6 +27,13 @@ enum Command {
     Offer {
         id: String,
         path: PathBuf,
+        #[serde(default)]
+        name: Option<String>,
+        #[serde(default)]
+        folder: Option<String>,
+    },
+    RenameSelf {
+        name: String,
     },
     Cancel {
         id: String,
@@ -42,6 +49,8 @@ enum Command {
     },
     Accept {
         job: String,
+        #[serde(default)]
+        folder: Option<String>,
     },
     Reject {
         job: String,
@@ -76,11 +85,11 @@ fn snapshot(node: &Node) -> Result<()> {
     Ok(())
 }
 
-#[derive(Default, Clone, Copy, PartialEq)]
+#[derive(Default, Clone, PartialEq)]
 enum Decision {
     #[default]
     Waiting,
-    Accept,
+    Accept(Option<String>),
     Reject,
     Cancel,
 }
@@ -99,16 +108,28 @@ fn decide(jobs: &Jobs, job: &str, value: Decision) -> Result<()> {
     Ok(())
 }
 
-fn handle_command(node: &Node, address: SocketAddr, cmd: Command, jobs: &Jobs) -> Result<()> {
+fn handle_command(
+    node: &Node,
+    address: SocketAddr,
+    cmd: Command,
+    jobs: &Jobs,
+    self_name: &Arc<Mutex<String>>,
+) -> Result<()> {
     match cmd {
         Command::Invite => {
             let (token, code) = node.invite_both(&address.to_string())?;
             emit(json!({"type":"invite","token":token,"code":code}));
         }
         Command::Dismiss => node.cancel_invite()?,
-        Command::Accept { job } => decide(jobs, &job, Decision::Accept)?,
+        Command::Accept { job, folder } => decide(jobs, &job, Decision::Accept(folder))?,
         Command::Reject { job } => decide(jobs, &job, Decision::Reject)?,
         Command::Abort { job } => decide(jobs, &job, Decision::Cancel)?,
+        Command::RenameSelf { name } => {
+            let trimmed = name.trim();
+            Node::validate_name(trimmed)?;
+            *self_name.lock().unwrap_or_else(|e| e.into_inner()) = trimmed.to_owned();
+            emit(json!({"type":"self_name","name":trimmed}));
+        }
         Command::Preferences {
             id,
             nickname,
@@ -121,8 +142,13 @@ fn handle_command(node: &Node, address: SocketAddr, cmd: Command, jobs: &Jobs) -
             )?;
             snapshot(node)?;
         }
-        Command::Offer { id, path } => {
-            node.offer(&id, &path)?;
+        Command::Offer {
+            id,
+            path,
+            name,
+            folder,
+        } => {
+            node.offer_in_folder(&id, &path, name.as_deref(), folder.as_deref())?;
             emit(json!({"type":"offered","id":id}));
             snapshot(node)?;
         }
@@ -150,7 +176,7 @@ fn serve_one(node: &Node, tcp: TcpStream, ip: String, inbox: &Path, name: &str, 
         jobs.lock()
             .unwrap_or_else(|e| e.into_inner())
             .get(&serial)
-            .copied()
+            .cloned()
             .unwrap_or_default()
     };
     let attach = |peer: &Peer, sending: bool| {
@@ -161,17 +187,19 @@ fn serve_one(node: &Node, tcp: TcpStream, ip: String, inbox: &Path, name: &str, 
                 .insert(serial, Decision::Waiting);
         }
     };
-    let result = node.handle_named(
+    let result = node.handle_named_with_folder(
         tcp, inbox, name,
         &mut |peer,sending,filename,done,total|{
             attach(peer,sending);
             emit(json!({"type":"progress","id":peer.id,"ip":ip,"job":serial,
                          "sending":sending,"name":filename,"done":done,"total":total}));
         },
-        &mut |peer,filename,size|{
+        &mut |peer,filename,size,folder|{
             let start=requested_at.get_or_insert_with(|| {
                 attach(peer,false);
-                emit(json!({"type":"incoming","id":peer.id,"ip":ip,"job":serial,"name":filename,"total":size}));
+                let mut evt = json!({"type":"incoming","id":peer.id,"ip":ip,"job":serial,"name":filename,"total":size});
+                if let Some(f) = folder { evt["folder"] = json!(f); }
+                emit(evt);
                 Instant::now()
             });
             if start.elapsed() >= Duration::from_secs(60) {
@@ -182,10 +210,10 @@ fn serve_one(node: &Node, tcp: TcpStream, ip: String, inbox: &Path, name: &str, 
                 Decision::Waiting=>Ok(None),
                 Decision::Reject=>{
                     rejection=Some("已拒绝接收");
-                    Ok(Some(false))
+                    Ok(Some(Approval::Reject))
                 }
                 Decision::Cancel=>anyhow::bail!("传输已取消"),
-                Decision::Accept=>Ok(Some(true)),
+                Decision::Accept(folder)=>Ok(Some(Approval::Accept(folder))),
             }
         },
         &mut ||{
@@ -202,6 +230,9 @@ fn serve_one(node: &Node, tcp: TcpStream, ip: String, inbox: &Path, name: &str, 
         Ok(Event::Online(p)) => {
             emit(json!({"type":"online","id":p.id,"ip":ip}));
             return;
+        }
+        Ok(Event::Renamed(p)) => {
+            emit(json!({"type":"online","id":p.id,"ip":ip}));
         }
         Ok(Event::Paired(p)) => emit(json!({"type":"paired","id":p.id,"ip":ip})),
         Ok(Event::Reserved(p)) => {
@@ -241,11 +272,12 @@ pub fn run(node: Node, bind: SocketAddr, inbox: PathBuf, name: String) -> Result
     node.expire_offers()?;
     emit(json!({"type":"ready","address":address.to_string(),"tag":node.discovery_tag()?}));
     snapshot(&node)?;
+    let self_name = Arc::new(Mutex::new(name));
     for _ in 0..8 {
-        let (node, listener, name, inbox, jobs) = (
+        let (node, listener, self_name, inbox, jobs) = (
             node.clone(),
             listener.clone(),
-            name.clone(),
+            self_name.clone(),
             inbox.clone(),
             jobs.clone(),
         );
@@ -253,7 +285,18 @@ pub fn run(node: Node, bind: SocketAddr, inbox: PathBuf, name: String) -> Result
             loop {
                 match listener.accept() {
                     Ok((tcp, source)) => {
-                        serve_one(&node, tcp, source.ip().to_string(), &inbox, &name, &jobs)
+                        let current_name = self_name
+                            .lock()
+                            .unwrap_or_else(|e| e.into_inner())
+                            .clone();
+                        serve_one(
+                            &node,
+                            tcp,
+                            source.ip().to_string(),
+                            &inbox,
+                            &current_name,
+                            &jobs,
+                        )
                     }
                     Err(_) => thread::sleep(Duration::from_millis(300)),
                 }
@@ -277,7 +320,7 @@ pub fn run(node: Node, bind: SocketAddr, inbox: PathBuf, name: String) -> Result
     for line in io::stdin().lock().lines() {
         let result = match serde_json::from_str(&line?) {
             Ok(Command::Stop) => break,
-            Ok(cmd) => handle_command(&node, address, cmd, &jobs),
+            Ok(cmd) => handle_command(&node, address, cmd, &jobs, &self_name),
             Err(_) => Err(anyhow::anyhow!("控制命令格式错误")),
         };
         if let Err(error) = result {

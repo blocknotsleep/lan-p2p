@@ -26,6 +26,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.OutlinedTextField
@@ -46,6 +47,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -62,7 +64,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.SecureFlagPolicy
 
-private val WarningRed = Color(0xffb33232)
+internal val WarningRed = Color(0xffb33232)
 internal fun Modifier.sheetTag(id: String) = testTag("dev.lanp2p.app:id/$id")
 
 /** Forms live only for this sheet. A new task or device must not reuse another one's state. */
@@ -87,14 +89,14 @@ internal fun ComposeSheets(state: UiState, onAction: (Act) -> Unit) {
                 securePolicy = if (sensitive) SecureFlagPolicy.SecureOn else SecureFlagPolicy.Inherit,
                 shouldDismissOnBackPress = !approval
             ),
-            containerColor = Color.White,
-            contentColor = Ink,
-            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-            scrimColor = Color(0x500d2c26),
+            containerColor = MaterialTheme.colorScheme.surface,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+            scrimColor = Color(0x52000000),
             dragHandle = {
                 if (!approval) Spacer(
-                    Modifier.padding(vertical = 11.dp).size(38.dp, 4.dp)
-                        .background(Color(0xffd5e0dd), CircleShape)
+                    Modifier.padding(vertical = 11.dp).size(36.dp, 4.dp)
+                        .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f), CircleShape)
                 )
             },
         ) {
@@ -117,6 +119,7 @@ internal fun ComposeSheets(state: UiState, onAction: (Act) -> Unit) {
                     Sheet.TASKS -> "传输列表"
                     Sheet.HISTORY -> "传输记录"
                     Sheet.SELF -> "本机信息"
+                    Sheet.VAULT_PICK -> L10n.t("从文件库选择", "Select from Vault")
                 }
                 if (sheet != Sheet.DEVICE) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -159,18 +162,68 @@ internal fun ComposeSheets(state: UiState, onAction: (Act) -> Unit) {
                     }
                     Sheet.TASKS -> TransferList(state, onAction)
                     Sheet.HISTORY -> HistoryList(state.history, onAction)
+                    Sheet.VAULT_PICK -> VaultPickerSheet(state, onAction)
                     Sheet.SELF -> {
-                        Text(state.localName, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                        val context = LocalContext.current
+                        val colors = MaterialTheme.colorScheme
+                        var selfNameDraft by remember(state.localName) { mutableStateOf(state.localName) }
+                        Text(L10n.t("本机名称（心跳同步给已配对电脑）", "This Device Name (synced on heartbeat)"),
+                            fontWeight = FontWeight.Medium, fontSize = 13.sp, color = colors.onSurfaceVariant)
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedTextField(
+                                value = selfNameDraft,
+                                onValueChange = { if (it.length <= 32) selfNameDraft = it },
+                                modifier = Modifier.weight(1f),
+                                singleLine = true,
+                                shape = RoundedCornerShape(12.dp),
+                                placeholder = { Text(android.os.Build.MODEL) }
+                            )
+                            SheetButton(
+                                L10n.t("保存", "Save"),
+                                enabled = selfNameDraft.trim().isNotEmpty()
+                            ) {
+                                onAction(Act.RenameSelf(selfNameDraft.trim()))
+                            }
+                        }
                         SelectionContainer {
-                            Text("本机 ID  ${state.localId}", color = Muted, fontFamily = FontFamily.Monospace,
+                            Text(L10n.t("本机 ID  ${state.localId}", "Device ID  ${state.localId}"), color = colors.onSurfaceVariant, fontFamily = FontFamily.Monospace,
                                 modifier = Modifier.sheetTag("identity"), fontSize = 13.sp)
                         }
-                        HorizontalDivider(color = CanvasBg)
-                        Text("已配对 ${state.devices.size} 台设备", fontWeight = FontWeight.Medium)
-                        SheetNote(if (Build.VERSION.SDK_INT >= 29) "接收位置  下载 / LAN P2P"
-                            else "文件保存在应用内，可另存到指定位置。")
-                        SheetButton("查看传输列表", Modifier.fillMaxWidth(), false) {
-                            onAction(Act.Show(Sheet.TASKS))
+                        HorizontalDivider(color = colors.outlineVariant)
+                        Text(L10n.t("显示语言", "Language"), fontWeight = FontWeight.Medium, fontSize = 14.sp)
+                        Row(
+                            Modifier.fillMaxWidth().background(colors.surfaceVariant, RoundedCornerShape(10.dp)).padding(3.dp),
+                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            AppLanguage.entries.forEach { lang ->
+                                val selected = L10n.language == lang
+                                Text(
+                                    lang.shortLabel(),
+                                    modifier = Modifier.weight(1f)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(if (selected) colors.surface else Color.Transparent)
+                                        .selectable(selected = selected, role = Role.RadioButton) {
+                                            L10n.select(context, lang)
+                                        }
+                                        .padding(vertical = 8.dp),
+                                    textAlign = TextAlign.Center,
+                                    fontSize = 13.sp,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                    color = if (selected) colors.primary else colors.onSurfaceVariant
+                                )
+                            }
+                        }
+                        HorizontalDivider(color = colors.outlineVariant)
+                        Text(L10n.t("已配对 ${state.devices.size} 台设备", "Paired: ${state.devices.size}"), fontWeight = FontWeight.Medium)
+                        SheetNote(L10n.t("接收文件统一存入应用文件库，需要时可导出到系统任意位置（不占双份空间）。",
+                            "Received files stay in the app Vault. Export anytime without duplicate storage."))
+                        SheetButton(L10n.t("打开文件库", "Open Vault"), Modifier.fillMaxWidth(), false) {
+                            onAction(Act.Dismiss)
+                            onAction(Act.SwitchTab(AppTab.VAULT))
                         }
                     }
                 }
@@ -200,17 +253,18 @@ internal fun SheetButton(
     label: String, modifier: Modifier = Modifier, primary: Boolean = true,
     enabled: Boolean = true, destructive: Boolean = false, click: () -> Unit
 ) {
-    Button(onClick = click, modifier = modifier.heightIn(min = 49.dp), enabled = enabled,
-        shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(
-            containerColor = if (destructive) WarningRed else if (primary) Brand else CanvasBg,
-            contentColor = if (primary || destructive) Color.White else Ink)
+    val colors = MaterialTheme.colorScheme
+    Button(onClick = click, modifier = modifier.heightIn(min = 46.dp), enabled = enabled,
+        shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(
+            containerColor = if (destructive) WarningRed else if (primary) colors.primary else colors.surfaceVariant,
+            contentColor = if (primary || destructive) Color.White else colors.onSurface)
     ) {
         Text(label, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, textAlign = TextAlign.Center)
     }
 }
 
 @Composable
-private fun Actions(
+internal fun Actions(
     left: String, cancel: () -> Unit, right: String, confirm: () -> Unit,
     enabled: Boolean = true, destructive: Boolean = false, tag: String = "button1"
 ) {
@@ -237,8 +291,13 @@ private fun SendPanel(peer: DeviceUi, busy: Boolean, onAction: (Act) -> Unit) {
         }, Modifier.padding(top = 4.dp, bottom = 20.dp), color = if (peer.online) Brand else Muted,
             fontSize = 14.sp, textAlign = TextAlign.Center)
         if (peer.online && !peer.expired) {
-            SheetButton("传输文件", Modifier.sheetTag("send").fillMaxWidth(), enabled = !busy) {
-                onAction(Act.Pick)
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                SheetButton(L10n.t("从系统选择文件", "System Files"), Modifier.sheetTag("send").fillMaxWidth(), enabled = !busy) {
+                    onAction(Act.Pick)
+                }
+                SheetButton(L10n.t("从已接收文件库选择", "From Vault"), Modifier.sheetTag("send_vault").fillMaxWidth(), false, enabled = !busy) {
+                    onAction(Act.Show(Sheet.VAULT_PICK, peer.id))
+                }
             }
         } else {
             SheetButton("知道了", Modifier.fillMaxWidth(), false) { onAction(Act.Dismiss) }
@@ -263,22 +322,60 @@ private fun PeerSummary(peer: DeviceUi, note: String) {
 @Composable
 private fun ConfirmPanel(peer: DeviceUi, file: FileUi, incoming: TaskUi?, busy: Boolean, onAction: (Act) -> Unit) {
     PeerSummary(peer, if (incoming != null) "发送设备 · ${peer.status}" else "接收设备 · ${peer.status}")
-    Row(Modifier.fillMaxWidth().background(CanvasBg, RoundedCornerShape(15.dp)).padding(15.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        FileArt(file.name, Modifier.size(44.dp))
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(file.name, Modifier.sheetTag("confirm_file_name"),
-                fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 5, overflow = TextOverflow.Ellipsis)
-            Text(file.size, Modifier.sheetTag("confirm_file_size"), color = Muted, fontSize = 13.sp)
-        }
-    }
+    val colors = MaterialTheme.colorScheme
     if (incoming != null) {
-        SheetNote("接受后保存到本机，不会自动打开。")
+        Row(Modifier.fillMaxWidth().background(colors.surfaceVariant, RoundedCornerShape(14.dp)).padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            FileArt(file.name, Modifier.size(44.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(file.name, Modifier.sheetTag("confirm_file_name"),
+                    fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 5, overflow = TextOverflow.Ellipsis)
+                Text(file.size, Modifier.sheetTag("confirm_file_size"), color = Muted, fontSize = 13.sp)
+            }
+        }
+        SheetNote(L10n.t("接受后保存到应用文件库，不会自动打开。", "Saved to app Vault without auto-opening."))
         Actions("拒绝", { onAction(Act.Task(incoming.id, "decline")) },
             "接受", { onAction(Act.Task(incoming.id, "accept")) })
     } else {
-        Actions("取消", { onAction(Act.Dismiss) }, "确认发送", { onAction(Act.Send) },
-            enabled = !busy && peer.online && !peer.expired)
+        val parts = remember(file.name) { FileVault.splitExtension(file.name) }
+        var baseName by remember(file.name) { mutableStateOf(parts.first) }
+        val ext = parts.second
+        val trimmed = baseName.trim()
+        val finalName = (trimmed.ifEmpty { parts.first }) + ext
+        val valid = trimmed.isEmpty() || FileVault.validComponent(finalName)
+        Column(
+            Modifier.fillMaxWidth().background(colors.surfaceVariant, RoundedCornerShape(14.dp)).padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                CategoryBadge(FileCategory.classify(file.name), Modifier.size(36.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(L10n.t("发送前可改名（锁定后缀）", "Rename before sending (ext locked)"),
+                        fontSize = 12.sp, fontWeight = FontWeight.Medium, color = colors.onSurfaceVariant)
+                    Text(file.size, Modifier.sheetTag("confirm_file_size"), color = Muted, fontSize = 12.sp)
+                }
+            }
+            OutlinedTextField(
+                value = baseName,
+                onValueChange = { baseName = it },
+                modifier = Modifier.fillMaxWidth().sheetTag("confirm_file_name"),
+                singleLine = true,
+                shape = RoundedCornerShape(10.dp),
+                placeholder = { Text(L10n.t("输入便于检索的主文件名", "Base filename")) },
+                suffix = if (ext.isNotEmpty()) { { Text(ext, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold) } } else null,
+                isError = !valid
+            )
+            if (!valid) {
+                Text(L10n.t("文件名不能包含 / \\ : * ? \" < > | 或 ..，且不能以 . 开头或结尾", "Invalid filename"),
+                    color = WarningRed, fontSize = 11.5.sp)
+            }
+        }
+        Actions(
+            L10n.t("取消", "Cancel"), { onAction(Act.Dismiss) },
+            L10n.t("确认发送", "Send Now"),
+            { onAction(Act.ConfirmSend(if (finalName == file.name) null else finalName)) },
+            enabled = !busy && peer.online && !peer.expired && valid
+        )
     }
 }
 
@@ -294,17 +391,18 @@ private fun DetailsPanel(peer: DeviceUi, busy: Boolean, onAction: (Act) -> Unit)
         shape = RoundedCornerShape(13.dp), singleLine = true, enabled = !peer.expired,
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done)
     )
+    val colors = MaterialTheme.colorScheme
     Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-        Text("接收权限", fontWeight = FontWeight.Medium, fontSize = 15.sp)
+        Text("接收权限", fontWeight = FontWeight.Medium, fontSize = 14.sp, color = colors.onSurface)
         Row(Modifier.fillMaxWidth().selectableGroup()
-            .background(CanvasBg, RoundedCornerShape(14.dp)).padding(4.dp)) {
+            .background(colors.surfaceVariant, RoundedCornerShape(12.dp)).padding(3.dp)) {
             listOf(false to "点按接受", true to "完全接受").forEach { (value, label) ->
                 val selected = auto == value
                 Row(
-                    Modifier.weight(1f).heightIn(min = 48.dp)
+                    Modifier.weight(1f).heightIn(min = 44.dp)
                         .sheetTag(if (value) "permission_auto" else "permission_tap")
-                        .clip(RoundedCornerShape(11.dp))
-                        .background(if (selected) Color.White else Color.Transparent)
+                        .clip(RoundedCornerShape(9.dp))
+                        .background(if (selected) colors.surface else Color.Transparent)
                         .selectable(selected = selected, role = Role.RadioButton, enabled = !peer.expired) { auto = value }
                         .padding(horizontal = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -327,7 +425,7 @@ private fun DetailsPanel(peer: DeviceUi, busy: Boolean, onAction: (Act) -> Unit)
         SheetNote(if (auto) "自动保存这台设备发来的文件，不会自动打开。" else "这台设备发来文件时，点「接受」才会开始传输。",
             Modifier.sheetTag("policy_hint"))
     }
-    HorizontalDivider(color = Color(0xFFE5EDE9))
+    HorizontalDivider(color = colors.outlineVariant)
     SelectionContainer {
         Column(verticalArrangement = Arrangement.spacedBy(3.dp), modifier = Modifier.sheetTag("identity")) {
             SheetNote(peer.name + "  ·  ID " + peer.id.take(12))

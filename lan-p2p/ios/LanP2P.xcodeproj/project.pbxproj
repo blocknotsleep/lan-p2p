@@ -44,12 +44,16 @@
             B10000000000000000000001,
             B10000000000000000000002,
             B10000000000000000000003,
-            B10000000000000000000004,
             B10000000000000000000005,
-            B10000000000000000000006,
             B10000000000000000000007,
             B10000000000000000000008,
             B10000000000000000000009,
+            B10000000000000000000010,
+            B10000000000000000000011,
+            B10000000000000000000012,
+            B10000000000000000000013,
+            B10000000000000000000014,
+            B10000000000000000000015,
         ); path = Sources; sourceTree = "<group>"; };
         A10000000000000000000006 = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
         A10000000000000000000007 = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = App.xcconfig; sourceTree = "<group>"; };
@@ -62,30 +66,44 @@
             C10000000000000000000001,
             C10000000000000000000002,
             C10000000000000000000003,
-            C10000000000000000000006,
             C10000000000000000000007,
             C10000000000000000000008,
             C10000000000000000000009,
-            C10000000000000000000004,
+            C10000000000000000000010,
+            C10000000000000000000011,
+            C10000000000000000000012,
+            C10000000000000000000013,
+            C10000000000000000000014,
+            C10000000000000000000015,
         ); runOnlyForDeploymentPostprocessing = 0; };
         B10000000000000000000001 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LanP2P.swift; sourceTree = "<group>"; };
         B10000000000000000000002 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Native.swift; sourceTree = "<group>"; };
         B10000000000000000000003 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Hub.swift; sourceTree = "<group>"; };
-        B10000000000000000000004 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Views.swift; sourceTree = "<group>"; };
         B10000000000000000000005 = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = LPBridge.h; sourceTree = "<group>"; };
         C10000000000000000000001 = {isa = PBXBuildFile; fileRef = B10000000000000000000001; };
         C10000000000000000000002 = {isa = PBXBuildFile; fileRef = B10000000000000000000002; };
         C10000000000000000000003 = {isa = PBXBuildFile; fileRef = B10000000000000000000003; };
-        C10000000000000000000004 = {isa = PBXBuildFile; fileRef = B10000000000000000000004; };
-        B10000000000000000000006 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PeerArt.swift; sourceTree = "<group>"; };
-        C10000000000000000000006 = {isa = PBXBuildFile; fileRef = B10000000000000000000006; };
-        F10000000000000000000006 = {isa = PBXBuildFile; fileRef = B10000000000000000000006; };
         B10000000000000000000007 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PeerDiscovery.swift; sourceTree = "<group>"; };
         C10000000000000000000007 = {isa = PBXBuildFile; fileRef = B10000000000000000000007; };
         F10000000000000000000007 = {isa = PBXBuildFile; fileRef = B10000000000000000000007; };
         B10000000000000000000008 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = History.swift; sourceTree = "<group>"; };
         C10000000000000000000008 = {isa = PBXBuildFile; fileRef = B10000000000000000000008; };
         F10000000000000000000008 = {isa = PBXBuildFile; fileRef = B10000000000000000000008; };
+        B10000000000000000000010 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeView.swift; sourceTree = "<group>"; };
+        C10000000000000000000010 = {isa = PBXBuildFile; fileRef = B10000000000000000000010; };
+        B10000000000000000000011 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PairViews.swift; sourceTree = "<group>"; };
+        C10000000000000000000011 = {isa = PBXBuildFile; fileRef = B10000000000000000000011; };
+        B10000000000000000000012 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TransferViews.swift; sourceTree = "<group>"; };
+        C10000000000000000000012 = {isa = PBXBuildFile; fileRef = B10000000000000000000012; };
+        B10000000000000000000013 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = L10n.swift; sourceTree = "<group>"; };
+        C10000000000000000000013 = {isa = PBXBuildFile; fileRef = B10000000000000000000013; };
+        F10000000000000000000013 = {isa = PBXBuildFile; fileRef = B10000000000000000000013; };
+        B10000000000000000000014 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VaultIndex.swift; sourceTree = "<group>"; };
+        C10000000000000000000014 = {isa = PBXBuildFile; fileRef = B10000000000000000000014; };
+        B10000000000000000000015 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VaultViews.swift; sourceTree = "<group>"; };
+        C10000000000000000000015 = {isa = PBXBuildFile; fileRef = B10000000000000000000015; };
+        E10000000000000000000010 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareSession.swift; sourceTree = "<group>"; };
+        F10000000000000000000010 = {isa = PBXBuildFile; fileRef = E10000000000000000000010; };
         B10000000000000000000009 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QRScanner.swift; sourceTree = "<group>"; };
         C10000000000000000000009 = {isa = PBXBuildFile; fileRef = B10000000000000000000009; };
         A1000000000000000000000A = {isa = XCConfigurationList; buildConfigurations = (D10000000000000000000001,D10000000000000000000002); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
@@ -113,12 +131,12 @@
         E10000000000000000000007 = {isa = PBXContainerItemProxy; containerPortal = A10000000000000000000001; proxyType = 1; remoteGlobalIDString = E10000000000000000000001; remoteInfo = LanP2PShare; };
         E10000000000000000000008 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareViewController.swift; sourceTree = "<group>"; };
         E10000000000000000000009 = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
-        E1000000000000000000000A = {isa = PBXGroup; children = (E10000000000000000000008,E10000000000000000000009); path = ShareExtension; sourceTree = "<group>"; };
+        E1000000000000000000000A = {isa = PBXGroup; children = (E10000000000000000000008,E10000000000000000000010,E10000000000000000000009); path = ShareExtension; sourceTree = "<group>"; };
         E1000000000000000000000B = {isa = XCConfigurationList; buildConfigurations = (E1000000000000000000000D,E1000000000000000000000E); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
         B20000000000000000000001 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackgroundUpload.swift; sourceTree = "<group>"; };
         C20000000000000000000001 = {isa = PBXBuildFile; fileRef = B20000000000000000000001; };
         F20000000000000000000001 = {isa = PBXBuildFile; fileRef = B20000000000000000000001; };
-        E1000000000000000000000C = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (F10000000000000000000001,F10000000000000000000008,F10000000000000000000007,F10000000000000000000006,F10000000000000000000002,F20000000000000000000001); runOnlyForDeploymentPostprocessing = 0; };
+        E1000000000000000000000C = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (F10000000000000000000001,F10000000000000000000010,F10000000000000000000013,F10000000000000000000008,F10000000000000000000007,F10000000000000000000002,F20000000000000000000001); runOnlyForDeploymentPostprocessing = 0; };
         E1000000000000000000000D = {isa = XCBuildConfiguration; name = Debug; buildSettings = {
                 APPLICATION_EXTENSION_API_ONLY = YES;
                 INFOPLIST_FILE = ShareExtension/Info.plist;

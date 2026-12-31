@@ -1,0 +1,1109 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>局域互传 · v9 文件库视觉稿（iCloud Drive × Google Drive）</title>
+<style>
+*,*::before,*::after{box-sizing:border-box}
+:root{
+  --stage-bg:#EEF1F6;
+  --nav-bg:rgba(255,255,255,.86);
+  --nav-border:rgba(0,0,0,.07);
+  --stage-ink:#1C1F26;
+  --stage-dim:#667085;
+
+  --surface:#FFFFFF;
+  --surface-2:#F2F4F8;
+  --hairline:rgba(0,0,0,.08);
+  --hairline-2:rgba(0,0,0,.13);
+  --seg-bg:rgba(118,118,128,.12);
+  --seg-active:#FFFFFF;
+  --seg-shadow:0 1px 3px rgba(0,0,0,.10),0 0 0 .5px rgba(0,0,0,.04);
+  --card-shadow:0 1px 2px rgba(0,0,0,.04),0 0 0 .5px rgba(0,0,0,.06);
+
+  /* iOS Apple Files tokens */
+  --ios-bg:#FFFFFF;
+  --ios-ink:#000000;
+  --ios-dim:rgba(60,60,67,.62);
+  --ios-dim-2:rgba(60,60,67,.30);
+  --ios-search:#F2F2F7;
+  --ios-sep:rgba(60,60,67,.16);
+  --ios-chip-border:rgba(60,60,67,.18);
+  --ios-blue:#007AFF;
+  --ios-blue-soft:rgba(0,122,255,.11);
+  --ios-folder:#369EFA;
+  --ios-glass:rgba(255,255,255,.80);
+  --ios-glass-border:rgba(0,0,0,.08);
+  --ios-glass-shadow:0 10px 30px rgba(0,0,0,.12),0 1px 3px rgba(0,0,0,.06);
+  --ios-grid-foot:rgba(242,242,247,.58);
+
+  /* Android Google Drive tokens */
+  --and-bg:#FFFFFF;
+  --and-ink:#1F2329;
+  --and-dim:#667085;
+  --and-dim-2:#98A2B3;
+  --and-search:#EDF1F7;
+  --and-sep:#E8ECF2;
+  --and-chip-border:#DCE2EA;
+  --and-blue:#1A73E8;
+  --and-blue-soft:#E8F0FE;
+  --and-blue-ink:#1557B0;
+  --and-folder:#389EFA;
+  --and-tab-bg:#FFFFFF;
+
+  --phone-frame:0 0 0 1px rgba(0,0,0,.14),0 28px 64px -18px rgba(0,0,0,.22);
+  --menu-bg:rgba(255,255,255,.96);
+  --menu-shadow:0 14px 36px rgba(0,0,0,.18),0 1px 4px rgba(0,0,0,.08),0 0 0 .5px rgba(0,0,0,.09);
+}
+
+html[data-theme="dark"]{
+  --stage-bg:#0A0C10;
+  --nav-bg:rgba(20,22,28,.86);
+  --nav-border:rgba(255,255,255,.08);
+  --stage-ink:#F2F4F8;
+  --stage-dim:#98A2B3;
+
+  --surface:#181B22;
+  --surface-2:#232732;
+  --hairline:rgba(255,255,255,.10);
+  --hairline-2:rgba(255,255,255,.16);
+  --seg-bg:rgba(118,118,128,.24);
+  --seg-active:#323642;
+  --seg-shadow:0 1px 3px rgba(0,0,0,.40),inset 0 .5px 0 rgba(255,255,255,.10);
+  --card-shadow:inset 0 .5px 0 rgba(255,255,255,.08),0 2px 10px rgba(0,0,0,.26);
+
+  /* iOS Dark */
+  --ios-bg:#000000;
+  --ios-ink:#FFFFFF;
+  --ios-dim:rgba(235,235,245,.60);
+  --ios-dim-2:rgba(235,235,245,.30);
+  --ios-search:#1C1C1E;
+  --ios-sep:rgba(84,84,88,.48);
+  --ios-chip-border:rgba(255,255,255,.18);
+  --ios-blue:#0A84FF;
+  --ios-blue-soft:rgba(10,132,255,.20);
+  --ios-folder:#46A8FF;
+  --ios-glass:rgba(36,36,40,.82);
+  --ios-glass-border:rgba(255,255,255,.14);
+  --ios-glass-shadow:0 12px 34px rgba(0,0,0,.55);
+  --ios-grid-foot:rgba(28,28,30,.78);
+
+  /* Android Dark */
+  --and-bg:#111317;
+  --and-ink:#F2F4F8;
+  --and-dim:#949DAA;
+  --and-dim-2:#667085;
+  --and-search:#20242D;
+  --and-sep:#252A34;
+  --and-chip-border:#303642;
+  --and-blue:#4D9EFF;
+  --and-blue-soft:#192C47;
+  --and-blue-ink:#B5D4FF;
+  --and-folder:#46A8FF;
+  --and-tab-bg:#171A21;
+
+  --phone-frame:0 0 0 1px rgba(255,255,255,.13),0 30px 70px -18px rgba(0,0,0,.78);
+  --menu-bg:rgba(34,36,42,.96);
+  --menu-shadow:0 18px 42px rgba(0,0,0,.58),0 0 0 .5px rgba(255,255,255,.14);
+}
+
+body{
+  margin:0;min-height:100vh;
+  font:13.5px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text","SF Pro Display","PingFang SC",sans-serif;
+  color:var(--stage-ink);background:var(--stage-bg);
+  -webkit-font-smoothing:antialiased;
+}
+button,input{font:inherit;color:inherit}
+button{
+  appearance:none;border:0;background:none;padding:0;cursor:pointer;
+  display:inline-flex;align-items:center;justify-content:center;gap:5px;
+  border-radius:8px;font-weight:500;white-space:nowrap;
+  transition:background .14s ease,color .14s ease,transform .1s ease,opacity .14s ease;
+}
+button:active{transform:scale(.97)}
+h1,h2,h3,p{margin:0}
+svg{display:block;flex-shrink:0}
+.ic{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.85;stroke-linecap:round;stroke-linejoin:round}
+.num{font-variant-numeric:tabular-nums}
+
+/* Top Nav */
+.top-nav{
+  position:sticky;top:0;z-index:80;
+  display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;
+  min-height:58px;padding:8px clamp(14px,2.5vw,28px);
+  background:var(--nav-bg);
+  backdrop-filter:blur(24px) saturate(180%);-webkit-backdrop-filter:blur(24px) saturate(180%);
+  border-bottom:1px solid var(--nav-border);
+}
+.brand{display:flex;align-items:center;gap:9px}
+.brand-badge{
+  width:28px;height:28px;border-radius:8px;
+  background:linear-gradient(145deg,#1B90FF 0%,#0062E3 100%);
+  color:#fff;display:grid;place-items:center;
+  box-shadow:0 2px 6px rgba(0,122,255,.32);
+}
+.brand-title{font-size:14.5px;font-weight:660;letter-spacing:-.01em}
+.brand-sub{font-size:11.5px;color:var(--stage-dim)}
+.nav-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+
+.seg{
+  display:inline-flex;align-items:center;padding:3px;border-radius:10px;
+  background:var(--seg-bg);gap:2px;
+}
+.seg button{
+  height:28px;padding:0 10px;font-size:12px;color:var(--stage-dim);border-radius:7px;font-weight:500;
+}
+.seg button.active{
+  background:var(--seg-active);color:var(--stage-ink);font-weight:600;box-shadow:var(--seg-shadow);
+}
+
+/* Main Stage */
+.wrap{max-width:1180px;margin:0 auto;padding:22px clamp(14px,2.5vw,28px) 52px}
+.head{margin-bottom:20px}
+.head h1{font-size:20px;font-weight:700;letter-spacing:-.02em}
+.head p{font-size:13px;color:var(--stage-dim);margin-top:4px;max-width:800px}
+
+.phones-grid{
+  display:grid;grid-template-columns:repeat(2,390px);justify-content:center;gap:34px;align-items:start;
+}
+@media (max-width:860px){
+  .phones-grid{grid-template-columns:390px;gap:28px}
+}
+@media (max-width:430px){
+  .phones-grid{grid-template-columns:100%}
+}
+.phone-col{display:flex;flex-direction:column;gap:10px}
+.col-label{
+  display:flex;align-items:center;justify-content:space-between;
+  font-size:12px;font-weight:600;color:var(--stage-dim);padding:0 4px;
+}
+.col-pill{
+  font-size:10.5px;font-weight:600;padding:2px 8px;border-radius:999px;
+  background:var(--surface);box-shadow:var(--card-shadow);color:var(--stage-dim);
+}
+
+/* Phone Shells */
+.phone{
+  width:100%;max-width:390px;height:780px;position:relative;overflow:hidden;
+  display:flex;flex-direction:column;
+  box-shadow:var(--phone-frame);
+}
+.phone.ios{
+  border-radius:48px;border:6px solid #1C1C1E;
+  background:var(--ios-bg);color:var(--ios-ink);
+}
+.phone.android{
+  border-radius:34px;border:5px solid #1C1C1E;
+  background:var(--and-bg);color:var(--and-ink);
+}
+
+/* Status Bars */
+.sb{
+  height:44px;padding:0 24px;display:flex;align-items:center;justify-content:space-between;
+  font-size:13.5px;font-weight:650;flex-shrink:0;position:relative;
+}
+.ios-island{
+  position:absolute;left:50%;transform:translateX(-50%);top:10px;
+  width:106px;height:28px;border-radius:999px;background:#000;
+}
+.and-cam{
+  position:absolute;left:50%;transform:translateX(-50%);top:14px;
+  width:12px;height:12px;border-radius:50%;background:#111;
+}
+.sb-icons{display:flex;align-items:center;gap:6px;font-size:11.5px;font-weight:600}
+
+/* Centered 52px Header (iOS & Android) + Horizontal Expanding Search */
+.nav-header{
+  height:52px;padding:0 14px;position:relative;flex-shrink:0;
+  display:flex;align-items:center;justify-content:space-between;
+}
+.nav-left{
+  position:relative;z-index:2;display:flex;align-items:center;min-width:0;
+  transition:opacity .22s ease,transform .28s cubic-bezier(.22,.9,.32,1);
+}
+.ios-back{
+  height:32px;padding:0 6px 0 0;color:var(--ios-blue);font-size:15.5px;font-weight:450;gap:1px;
+}
+.and-back{
+  width:34px;height:34px;border-radius:50%;color:var(--and-ink);
+}
+.and-back:hover{background:var(--and-search)}
+
+.nav-title{
+  position:absolute;left:50%;top:50%;
+  transform:translate(-50%,-50%) scale(1);
+  max-width:calc(100% - 176px);
+  font-size:17px;font-weight:660;letter-spacing:-.015em;line-height:1.2;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center;
+  pointer-events:none;
+  transition:opacity .2s ease,transform .28s cubic-bezier(.22,.9,.32,1);
+}
+.android .nav-title{font-weight:650}
+
+.nav-header.search-open .nav-left{
+  opacity:0;transform:translateX(-10px);pointer-events:none;
+}
+.nav-header.search-open .nav-title{
+  opacity:0;transform:translate(-50%,-50%) translateX(-10px) scale(.95);
+}
+
+/* Expanding Search Capsule (anchored right beside ⋯, expands right → left) */
+.search-capsule{
+  position:absolute;right:56px;top:50%;transform:translateY(-50%);
+  width:34px;height:34px;border-radius:17px;
+  display:flex;align-items:center;overflow:hidden;z-index:4;
+  cursor:pointer;
+  transition:
+    width .32s cubic-bezier(.22,.9,.32,1),
+    right .32s cubic-bezier(.22,.9,.32,1),
+    height .26s cubic-bezier(.22,.9,.32,1),
+    border-radius .26s cubic-bezier(.22,.9,.32,1),
+    background .2s ease,
+    box-shadow .24s ease;
+}
+.ios .search-capsule{
+  background:var(--ios-search);color:var(--ios-ink);
+}
+.ios .search-capsule:hover{filter:brightness(.97)}
+.ios .nav-header.search-open .search-capsule{
+  right:64px;width:calc(100% - 78px);height:36px;border-radius:18px;
+  cursor:text;filter:none;
+  box-shadow:inset 0 0 0 .5px rgba(0,0,0,.07),0 2px 10px rgba(0,0,0,.06);
+}
+html[data-theme="dark"] .ios .nav-header.search-open .search-capsule{
+  box-shadow:inset 0 0 0 .5px rgba(255,255,255,.12),0 2px 10px rgba(0,0,0,.35);
+}
+.android .search-capsule{
+  background:transparent;color:var(--and-dim);
+}
+.android .search-capsule:hover{background:var(--and-search);color:var(--and-ink)}
+.android .nav-header.search-open .search-capsule{
+  right:64px;width:calc(100% - 78px);height:36px;border-radius:18px;
+  background:var(--and-search);color:var(--and-ink);cursor:text;
+  box-shadow:inset 0 0 0 1px rgba(26,115,232,.22);
+}
+
+.sc-trigger{
+  width:34px;height:34px;flex-shrink:0;display:grid;place-items:center;
+  pointer-events:none;transition:opacity .18s ease,width .26s ease;
+}
+.nav-header.search-open .sc-trigger{width:34px;opacity:.62}
+
+.sc-input{
+  flex:1;min-width:0;border:0;outline:0;background:transparent;
+  font-size:14.5px;color:inherit;padding:0;
+  opacity:0;pointer-events:none;
+  transform:translateX(8px);
+  transition:opacity .14s ease,transform .24s cubic-bezier(.22,.9,.32,1);
+}
+.ios .sc-input::placeholder{color:var(--ios-dim)}
+.android .sc-input::placeholder{color:var(--and-dim)}
+.nav-header.search-open .sc-input{
+  opacity:1;pointer-events:auto;transform:translateX(0);
+  transition:opacity .22s ease .08s,transform .28s cubic-bezier(.22,.9,.32,1) .04s;
+}
+
+.sc-clear{
+  width:18px;height:18px;margin:0 9px 0 6px;border-radius:50%;
+  background:var(--ios-dim-2);color:#fff;font-size:12px;line-height:1;
+  flex-shrink:0;opacity:0;pointer-events:none;transform:scale(.75);
+  transition:opacity .16s ease,transform .18s ease;
+}
+.nav-header.search-open .sc-clear.show{
+  opacity:1;pointer-events:auto;transform:scale(1);
+}
+
+.more-btn{
+  position:absolute;right:14px;top:50%;transform:translateY(-50%) scale(1);
+  width:34px;height:34px;border-radius:50%;z-index:3;
+  transition:opacity .18s ease,transform .24s cubic-bezier(.22,.9,.32,1),background .14s ease;
+}
+.ios .more-btn{background:var(--ios-search);color:var(--ios-ink)}
+.ios .more-btn:hover{opacity:.82}
+.android .more-btn{background:transparent;color:var(--and-dim)}
+.android .more-btn:hover{background:var(--and-search);color:var(--and-ink)}
+.nav-header.search-open .more-btn{
+  opacity:0;transform:translateY(-50%) scale(.72);pointer-events:none;
+}
+
+.cancel-btn{
+  position:absolute;right:14px;top:50%;
+  transform:translateY(-50%) translateX(14px);
+  height:32px;padding:0 6px;font-size:15px;font-weight:500;
+  opacity:0;pointer-events:none;z-index:5;
+  transition:opacity .2s ease,transform .28s cubic-bezier(.22,.9,.32,1);
+}
+.ios .cancel-btn{color:var(--ios-blue)}
+.android .cancel-btn{color:var(--and-blue);font-size:14px;font-weight:600}
+.nav-header.search-open .cancel-btn{
+  opacity:1;pointer-events:auto;transform:translateY(-50%) translateX(0);
+  transition:opacity .22s ease .08s,transform .3s cubic-bezier(.22,.9,.32,1) .04s;
+}
+
+/* Crisp Hairline Category Chips (Google Drive × iCloud) */
+.chip-strip{
+  display:flex;gap:8px;overflow-x:auto;padding:4px 16px 10px;flex-shrink:0;
+  scrollbar-width:none;
+}
+.chip-strip::-webkit-scrollbar{display:none}
+.chip{
+  height:29px;padding:0 12px;border-radius:999px;font-size:12.5px;font-weight:450;flex-shrink:0;
+  display:inline-flex;align-items:center;gap:4px;
+}
+.ios .chip{
+  background:var(--ios-bg);color:var(--ios-dim);border:.75px solid var(--ios-chip-border);
+}
+.ios .chip.active{
+  background:var(--ios-blue-soft);color:var(--ios-blue);border-color:transparent;font-weight:600;
+}
+.android .chip{
+  background:var(--and-bg);color:var(--and-dim);border:.75px solid var(--and-chip-border);
+}
+.android .chip.active{
+  background:var(--and-blue-soft);color:var(--and-blue-ink);border-color:transparent;font-weight:600;
+}
+
+/* Breadcrumbs */
+.crumbs{
+  display:flex;align-items:center;gap:4px;padding:0 16px 8px;flex-shrink:0;
+  overflow-x:auto;scrollbar-width:none;font-size:12.5px;
+}
+.crumbs::-webkit-scrollbar{display:none}
+.crumb{color:var(--ios-blue);font-weight:500;padding:2px 0}
+.android .crumb{color:var(--and-blue)}
+.crumb.curr{color:inherit;font-weight:600;cursor:default}
+
+.hairline-full{height:.5px;flex-shrink:0}
+.ios .hairline-full{background:var(--ios-sep)}
+.android .hairline-full{background:var(--and-sep)}
+
+/* Scroll Content */
+.scroll-body{
+  flex:1;overflow-y:auto;scrollbar-width:none;position:relative;
+}
+.scroll-body::-webkit-scrollbar{display:none}
+.ios .scroll-body{padding-bottom:92px}
+.android .scroll-body{padding-bottom:18px}
+
+/* Edge-to-Edge List Rows (NO floating insetGrouped balloon!) */
+.list-row{
+  display:flex;align-items:center;gap:12px;
+  padding:11px 10px 11px 16px;min-height:62px;
+  position:relative;cursor:pointer;
+  transition:background .12s ease;
+}
+.ios .list-row:hover{background:rgba(128,128,128,.06)}
+.android .list-row:hover{background:rgba(128,128,128,.05)}
+.row-div{height:.5px;margin-left:68px}
+.ios .row-div{background:var(--ios-sep)}
+.android .row-div{background:var(--and-sep)}
+.row-icon{width:40px;height:40px;flex-shrink:0;display:grid;place-items:center}
+.thumb{
+  width:40px;height:40px;border-radius:8px;overflow:hidden;flex-shrink:0;
+  box-shadow:inset 0 0 0 .5px rgba(0,0,0,.10);
+}
+.file-badge{
+  width:38px;height:38px;border-radius:9px;display:grid;place-items:center;flex-shrink:0;
+}
+.row-meta{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.row-name{font-size:15px;font-weight:450;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:-.01em}
+.row-sub{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ios .row-sub{color:var(--ios-dim)}
+.android .row-sub{color:var(--and-dim)}
+.row-action{
+  width:32px;height:32px;border-radius:50%;flex-shrink:0;
+}
+.ios .row-action{color:var(--ios-dim)}
+.android .row-action{color:var(--and-dim)}
+.row-action:hover{background:rgba(128,128,128,.12)}
+
+/* Grid View */
+.grid-wrap{padding:16px;display:flex;flex-direction:column;gap:18px}
+.ios-folders-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.ios-folder-tile{
+  display:flex;flex-direction:column;align-items:center;gap:5px;padding:4px 2px;
+  border-radius:12px;text-align:center;
+}
+.ios-folder-tile:hover{background:rgba(128,128,128,.07)}
+.ft-name{font-size:12.5px;font-weight:500;width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ft-sub{font-size:11px;color:var(--ios-dim)}
+
+.and-folders-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.and-folder-tile{
+  display:flex;align-items:center;gap:10px;padding:11px 12px;
+  border-radius:13px;border:.6px solid var(--and-sep);background:var(--and-bg);
+  text-align:left;
+}
+.and-folder-tile:hover{background:var(--and-search)}
+
+.files-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.g-card{
+  border-radius:14px;overflow:hidden;display:flex;flex-direction:column;cursor:pointer;
+}
+.ios .g-card{background:var(--ios-bg);border:.6px solid var(--ios-sep)}
+.android .g-card{background:var(--and-bg);border:.6px solid var(--and-sep)}
+.g-prev{height:112px;width:100%;display:grid;place-items:center;overflow:hidden}
+.g-foot{
+  display:flex;align-items:center;gap:4px;padding:8px 4px 8px 10px;
+}
+.ios .g-foot{background:var(--ios-grid-foot)}
+.android .g-foot{background:var(--and-bg)}
+.g-title{font-size:12.5px;font-weight:520;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.g-sub{font-size:11px}
+.ios .g-sub{color:var(--ios-dim)}
+.android .g-sub{color:var(--and-dim)}
+
+/* Empty State */
+.empty-state{
+  padding:96px 24px 40px;display:flex;flex-direction:column;align-items:center;gap:10px;
+}
+.empty-title{font-size:15.5px;font-weight:500}
+.ios .empty-title{color:var(--ios-dim)}
+.android .empty-title{color:var(--and-dim)}
+
+/* iOS 27 Floating Liquid Glass Tab Bar */
+.ios-tab-float{
+  position:absolute;left:28px;right:28px;bottom:16px;height:60px;border-radius:999px;
+  background:var(--ios-glass);
+  backdrop-filter:blur(28px) saturate(190%);-webkit-backdrop-filter:blur(28px) saturate(190%);
+  border:.5px solid var(--ios-glass-border);
+  box-shadow:var(--ios-glass-shadow);
+  display:grid;grid-template-columns:repeat(3,1fr);padding:4px;gap:2px;z-index:20;
+}
+.ios-tab{
+  border-radius:999px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
+  font-size:10px;font-weight:550;color:var(--ios-ink);opacity:.72;
+}
+.ios-tab.active{
+  background:rgba(120,120,128,.16);color:var(--ios-blue);opacity:1;font-weight:650;
+}
+
+/* Android Material 3 Anchored Bottom Nav */
+.and-tab-bar{
+  height:68px;flex-shrink:0;background:var(--and-tab-bg);
+  border-top:.5px solid var(--and-sep);
+  display:grid;grid-template-columns:repeat(3,1fr);padding:6px 12px 10px;z-index:20;
+}
+.and-tab{
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;
+  font-size:11px;font-weight:500;color:var(--and-dim);
+}
+.and-tab-pill{
+  width:52px;height:28px;border-radius:999px;display:grid;place-items:center;
+}
+.and-tab.active{color:var(--and-blue);font-weight:650}
+.and-tab.active .and-tab-pill{background:var(--and-blue-soft)}
+
+/* In-Phone Popover Menu (⋯ / Sort) */
+.pop-mask{
+  position:absolute;inset:0;z-index:35;
+}
+.in-menu{
+  position:absolute;right:14px;top:98px;width:196px;padding:6px;border-radius:14px;
+  background:var(--menu-bg);color:var(--stage-ink);
+  backdrop-filter:blur(26px) saturate(180%);-webkit-backdrop-filter:blur(26px) saturate(180%);
+  box-shadow:var(--menu-shadow);z-index:40;display:flex;flex-direction:column;gap:2px;
+}
+.in-menu.ctx{top:auto;bottom:108px}
+.im-item{
+  width:100%;height:36px;padding:0 11px;border-radius:9px;
+  display:flex;align-items:center;justify-content:space-between;font-size:13.5px;font-weight:450;
+  color:inherit;text-align:left;
+}
+.im-item:hover{background:rgba(128,128,128,.11)}
+.im-item.danger{color:#FF3B30}
+.im-sep{height:.5px;background:var(--hairline-2);margin:4px 8px}
+
+/* External-Open Toast */
+.ext-toast{
+  position:absolute;left:50%;bottom:92px;transform:translateX(-50%);z-index:55;
+  max-width:calc(100% - 36px);padding:9px 14px;border-radius:999px;
+  background:rgba(28,31,38,.90);color:#fff;font-size:12.5px;font-weight:500;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  box-shadow:0 8px 24px rgba(0,0,0,.22);
+  pointer-events:none;
+}
+.android .ext-toast{bottom:84px}
+
+/* Bottom Comparison Strip */
+.summary-grid{
+  margin-top:26px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;
+}
+@media (max-width:940px){.summary-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:520px){.summary-grid{grid-template-columns:1fr}}
+.sum-card{
+  background:var(--surface);border-radius:14px;padding:13px 14px;
+  box-shadow:var(--card-shadow);display:flex;flex-direction:column;gap:5px;
+}
+.sum-tag{font-size:10.5px;font-weight:700;color:#007AFF}
+.sum-card h3{font-size:13px;font-weight:680}
+.sum-card p{font-size:12px;color:var(--stage-dim);line-height:1.48}
+</style>
+</head>
+<body>
+
+<header class="top-nav">
+  <div class="brand">
+    <div class="brand-badge">
+      <svg class="ic" viewBox="0 0 24 24" stroke-width="2.2">
+        <path d="M7 10l-4 4 4 4"/><path d="M3 14h14"/>
+        <path d="M17 6l4 4-4 4"/><path d="M21 10H7"/>
+      </svg>
+    </div>
+    <div>
+      <div class="brand-title">局域互传 · v9 文件库视觉稿</div>
+      <div class="brand-sub">Apple Files（iCloud Drive）× Google Drive · 可直接点击体验</div>
+    </div>
+  </div>
+
+  <div class="nav-controls">
+    <div class="seg" aria-label="示例数据">
+      <button id="data-rich" class="active" onclick="setDataset('rich')">多文件含子分组</button>
+      <button id="data-single" onclick="setDataset('single')">单文件夹对比</button>
+      <button id="data-empty" onclick="setDataset('empty')">空状态</button>
+    </div>
+    <div class="seg" aria-label="视图模式">
+      <button id="view-list" class="active" onclick="setGrid(false)">列表</button>
+      <button id="view-grid" onclick="setGrid(true)">图标网格</button>
+    </div>
+    <div class="seg" aria-label="主题">
+      <button id="theme-light" class="active" onclick="setTheme('light')">浅色</button>
+      <button id="theme-dark" onclick="setTheme('dark')">深色</button>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="head">
+    <h1>文件库视觉重设计：居中 Header + 右侧搜索横向展开动画</h1>
+    <p>根据你的最新反馈调整：<strong>Header 标题居中</strong>，<strong>去掉常驻占空间的搜索栏</strong>，改为在右上角 <strong><code>⋯</code> 旁边放置紧凑的搜索按钮</strong>。点击 <code>🔍</code> 时，搜索胶囊会<strong>从右向左横向弹性展开</strong>，同时标题与 <code>⋯</code> 淡出、右侧滑入「取消」（支持 <code>Esc</code> 收起）。</p>
+  </div>
+
+  <section class="phones-grid">
+    <!-- iOS Phone -->
+    <div class="phone-col">
+      <div class="col-label">
+        <span>iOS · Apple Files / iCloud Drive 风格</span>
+        <span class="col-pill">居中标题 · 🔍 横向展开 · 浮岛 Tab</span>
+      </div>
+      <div class="phone ios" id="ios-phone"></div>
+    </div>
+
+    <!-- Android Phone -->
+    <div class="phone-col">
+      <div class="col-label">
+        <span>Android · Google Drive Material 3 风格</span>
+        <span class="col-pill">居中标题 · ⋯ 收拢视图排序 · 固底 Tab</span>
+      </div>
+      <div class="phone android" id="android-phone"></div>
+    </div>
+  </section>
+
+  <section class="summary-grid">
+    <div class="sum-card">
+      <span class="sum-tag">更新 1 → Header 居中</span>
+      <h3>52px 对称顶栏</h3>
+      <p>标题「文件库 / 当前文件夹名」绝对居中（<code>17px</code> 半粗），进入子文件夹时左侧显示 <code>‹ 返回</code> 或返回箭头，视觉重心稳定。</p>
+    </div>
+    <div class="sum-card">
+      <span class="sum-tag">更新 2 → 搜索紧邻 ⋯</span>
+      <h3>释放首屏纵向空间</h3>
+      <p>移除常驻搜索行，在 <code>⋯</code> 左侧放置等高紧凑的 <code>🔍</code> 圆形触发器，分类胶囊与文件列表直接紧贴顶栏展开。</p>
+    </div>
+    <div class="sum-card">
+      <span class="sum-tag">更新 3 → 横向展开动画</span>
+      <h3>iOS 弹簧式胶囊展开</h3>
+      <p>点击 <code>🔍</code> 后由右向左平滑拉伸为 <code>36px</code> 搜索胶囊（<code>cubic-bezier(.22,.9,.32,1)</code>），标题与 <code>⋯</code> 淡出、<code>取消</code> 滑入，输入时不断焦不重置动画。</p>
+    </div>
+    <div class="sum-card">
+      <span class="sum-tag">保留 → 纯净文件库</span>
+      <h3>通栏列表 + 实心蓝文件夹</h3>
+      <p>纯白/纯黑画布配合细描边筛选胶囊、iCloud 同款经典实心蓝文件夹与真实圆角缩略图，彻底告别灰底压灰胶囊和外框气泡卡片。</p>
+    </div>
+  </section>
+</main>
+
+<script>
+const CATS = [
+  { id:'all', label:'全部' },
+  { id:'folder', label:'文件夹' },
+  { id:'image', label:'图片' },
+  { id:'video', label:'视频' },
+  { id:'audio', label:'音频' },
+  { id:'pdf', label:'PDF' },
+  { id:'document', label:'文档' },
+  { id:'spreadsheet', label:'表格' },
+  { id:'presentation', label:'演示' },
+  { id:'code', label:'代码' },
+  { id:'archive', label:'压缩包' },
+  { id:'other', label:'其他' }
+];
+
+const SORTS = [
+  { id:'newest', label:'最新' },
+  { id:'name', label:'名称' },
+  { id:'size', label:'大小' }
+];
+
+const RICH_ITEMS = [
+  { path:'2026-12-29', name:'2026-12-29', isDir:true, cat:'folder', size:42800000, sender:'', ts:2026122914 },
+  { path:'2026-12-28', name:'2026-12-28', isDir:true, cat:'folder', size:181248, sender:'', ts:2026122819 },
+  { path:'2026-12-29/设计评审', name:'设计评审', isDir:true, cat:'folder', size:26400000, sender:'', ts:2026122913 },
+  { path:'2026-12-29/首页走查截图.png', name:'首页走查截图.png', isDir:false, cat:'image', size:3400000, sender:'书房 MacBook', ts:2026122914, thumb:'sunset' },
+  { path:'2026-12-29/支付流程原型.pdf', name:'支付流程原型.pdf', isDir:false, cat:'pdf', size:6800000, sender:'书房 MacBook', ts:2026122912 },
+  { path:'2026-12-29/深色模式切片.zip', name:'深色模式切片.zip', isDir:false, cat:'archive', size:6200000, sender:'公司 Mac mini', ts:2026122911 },
+  { path:'2026-12-29/设计评审/暗色主题对照.png', name:'暗色主题对照.png', isDir:false, cat:'image', size:2800000, sender:'书房 MacBook', ts:2026122913, thumb:'ocean' },
+  { path:'2026-12-29/设计评审/交互动效录屏.mov', name:'交互动效录屏.mov', isDir:false, cat:'video', size:18200000, sender:'书房 MacBook', ts:2026122912 },
+  { path:'2026-12-29/设计评审/评审纪要.md', name:'评审纪要.md', isDir:false, cat:'document', size:42000, sender:'公司 Mac mini', ts:2026122911 },
+  { path:'2026-12-29/设计评审/VaultIndex.swift', name:'VaultIndex.swift', isDir:false, cat:'code', size:18500, sender:'书房 MacBook', ts:2026122910 },
+  { path:'2026-12-29/设计评审/埋点清单.xlsx', name:'埋点清单.xlsx', isDir:false, cat:'spreadsheet', size:540000, sender:'公司 Mac mini', ts:2026122909 },
+  { path:'2026-12-28/测试截图.png', name:'测试截图.png', isDir:false, cat:'image', size:181248, sender:'书房 MacBook', ts:2026122819, thumb:'forest' }
+];
+
+const SINGLE_ITEMS = [
+  { path:'2026-12-28', name:'2026-12-28', isDir:true, cat:'folder', size:181248, sender:'', ts:2026122819 },
+  { path:'2026-12-28/测试截图.png', name:'测试截图.png', isDir:false, cat:'image', size:181248, sender:'书房 MacBook', ts:2026122819, thumb:'forest' }
+];
+
+const state = {
+  dataset: 'rich', // 'rich' | 'single' | 'empty'
+  isGrid: false,
+  theme: 'light',
+  folderPath: [],
+  query: { ios: '', android: '' },
+  searchOpen: { ios: false, android: false },
+  category: 'all',
+  sort: 'newest',
+  menu: null,      // { os:'ios'|'android', kind:'top'|'file', path?:str }
+  toast: null      // { os:'ios'|'android', text:str }
+};
+let toastTimer = null;
+
+function esc(s){
+  return String(s ?? '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+}
+
+function fmtSize(bytes){
+  if (bytes < 1024) return bytes + ' B';
+  if (bytes < 1024 * 1024) return Math.round(bytes / 1024) + ' KB';
+  return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+}
+
+function datasetItems(){
+  if (state.dataset === 'empty') return [];
+  if (state.dataset === 'single') return SINGLE_ITEMS;
+  return RICH_ITEMS;
+}
+
+function parentOf(path){
+  const idx = path.lastIndexOf('/');
+  return idx === -1 ? '' : path.slice(0, idx);
+}
+
+function childCount(folderPath){
+  const all = datasetItems();
+  return all.filter(it => parentOf(it.path) === folderPath).length;
+}
+
+function filteredEntries(os){
+  const all = datasetItems();
+  const q = (state.query[os] || '').trim().toLowerCase();
+  const currDir = state.folderPath.join('/');
+  let list = q
+    ? all.filter(it => it.name.toLowerCase().includes(q) || it.path.toLowerCase().includes(q) || it.sender.toLowerCase().includes(q))
+    : all.filter(it => parentOf(it.path) === currDir);
+  if (state.category !== 'all') {
+    list = list.filter(it => it.cat === state.category);
+  }
+  list.sort((a, b) => {
+    if (a.isDir !== b.isDir) return a.isDir ? -1 : 1;
+    if (state.sort === 'name') return a.name.localeCompare(b.name, 'zh-CN');
+    if (state.sort === 'size') return b.size - a.size;
+    return b.ts - a.ts;
+  });
+  return list;
+}
+
+/* Crisp SVG Artworks */
+function folderSVG(size, color){
+  return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none">
+    <path d="M2.5 7.2C2.5 5.65 3.7 4.6 5.2 4.6h3.85c.55 0 1.07.24 1.43.65l1.15 1.35h7.17c1.5 0 2.7 1.15 2.7 2.65v8.2c0 1.5-1.2 2.55-2.7 2.55H5.2c-1.5 0-2.7-1.05-2.7-2.55V7.2Z" fill="${color}"/>
+    <path d="M3.2 9.4h17.6" stroke="#fff" stroke-opacity=".24" stroke-width="1" stroke-linecap="round"/>
+  </svg>`;
+}
+
+function thumbArtSVG(kind){
+  if (kind === 'sunset') {
+    return `<svg width="100%" height="100%" viewBox="0 0 120 120" preserveAspectRatio="xMidYMid slice">
+      <defs><linearGradient id="gSun" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#FF9A8B"/><stop offset="55%" stop-color="#FF6A88"/><stop offset="100%" stop-color="#6A85B6"/></linearGradient></defs>
+      <rect width="120" height="120" fill="url(#gSun)"/>
+      <circle cx="78" cy="40" r="14" fill="#FFF2CC" opacity=".92"/>
+      <path d="M0 86 L34 56 L66 80 L94 60 L120 82 V120 H0Z" fill="#2F3B5C" opacity=".82"/>
+      <path d="M0 98 L44 74 L84 94 L120 76 V120 H0Z" fill="#1C2438"/>
+    </svg>`;
+  }
+  if (kind === 'ocean') {
+    return `<svg width="100%" height="100%" viewBox="0 0 120 120" preserveAspectRatio="xMidYMid slice">
+      <defs><linearGradient id="gOc" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#1A2980"/><stop offset="100%" stop-color="#26D0CE"/></linearGradient></defs>
+      <rect width="120" height="120" fill="url(#gOc)"/>
+      <rect x="20" y="28" width="80" height="58" rx="8" fill="#FFFFFF" opacity=".16"/>
+      <rect x="30" y="40" width="38" height="8" rx="4" fill="#FFFFFF" opacity=".82"/>
+      <rect x="30" y="56" width="58" height="6" rx="3" fill="#FFFFFF" opacity=".48"/>
+      <rect x="30" y="68" width="44" height="6" rx="3" fill="#FFFFFF" opacity=".36"/>
+    </svg>`;
+  }
+  return `<svg width="100%" height="100%" viewBox="0 0 120 120" preserveAspectRatio="xMidYMid slice">
+    <defs><linearGradient id="gFr" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#A8E063"/><stop offset="100%" stop-color="#56AB2F"/></linearGradient></defs>
+    <rect width="120" height="120" fill="url(#gFr)"/>
+    <circle cx="38" cy="36" r="11" fill="#FFF" opacity=".55"/>
+    <path d="M0 90 Q40 52 80 82 T120 72 V120 H0Z" fill="#2A6D2D" opacity=".8"/>
+  </svg>`;
+}
+
+const CAT_META = {
+  pdf: { fg:'#E53935', bg:'rgba(229,57,53,.11)', svg:'<path d="M6 3h8l4 4v14H6V3z"/><path d="M14 3v4h4"/><rect x="8.5" y="12.5" width="7" height="3.8" rx="1" fill="currentColor" stroke="none"/>' },
+  video: { fg:'#FF3B30', bg:'rgba(255,59,48,.11)', svg:'<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M10 9l5.5 3L10 15V9z" fill="currentColor" stroke="none"/>' },
+  archive: { fg:'#0E9AA7', bg:'rgba(14,154,167,.12)', svg:'<rect x="3.5" y="4.5" width="17" height="4.2" rx="1.4"/><rect x="5" y="8.7" width="14" height="10.8" rx="1.8"/><path d="M9.5 13.4h5"/>' },
+  document: { fg:'#007AFF', bg:'rgba(0,122,255,.11)', svg:'<path d="M6 3h8l4 4v14H6V3z"/><path d="M9 11.5h6M9 15h6M9 18h3.5"/>' },
+  spreadsheet: { fg:'#1E8E3E', bg:'rgba(30,142,62,.12)', svg:'<rect x="3.5" y="4" width="17" height="16" rx="2.2"/><path d="M3.5 9.5h17M3.5 14.8h17M10 4v16"/>' },
+  code: { fg:'#5856D6', bg:'rgba(88,86,214,.12)', svg:'<path d="M8.5 7.5L4 12l4.5 4.5M15.5 7.5L20 12l-4.5 4.5M13.2 6l-2.4 12"/>' },
+  image: { fg:'#AF52DE', bg:'rgba(175,82,222,.12)', svg:'<rect x="3" y="4.5" width="18" height="15" rx="2.5"/><circle cx="8.5" cy="9.5" r="1.6" fill="currentColor" stroke="none"/><path d="M3.5 16.5l5.2-4.5 4.3 3.5 3.2-2.6 4.3 3.6"/>' },
+  default: { fg:'#6B7280', bg:'rgba(107,114,128,.12)', svg:'<path d="M6 3h8l4 4v14H6V3z"/><path d="M14 3v4h4"/>' }
+};
+
+function fileIconHTML(item, size, isGrid){
+  if (item.isDir) return folderSVG(isGrid ? 52 : 32, 'var(--ios-folder)');
+  if (item.thumb) {
+    return isGrid
+      ? `<div style="width:100%;height:100%">${thumbArtSVG(item.thumb)}</div>`
+      : `<div class="thumb">${thumbArtSVG(item.thumb)}</div>`;
+  }
+  const m = CAT_META[item.cat] || CAT_META.default;
+  if (isGrid) {
+    return `<div style="width:100%;height:100%;background:${m.bg};color:${m.fg};display:grid;place-items:center"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${m.svg}</svg></div>`;
+  }
+  return `<div class="file-badge" style="background:${m.bg};color:${m.fg}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">${m.svg}</svg></div>`;
+}
+
+const IC_DOTS = '<svg class="ic" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.5" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.5" fill="currentColor" stroke="none"/></svg>';
+const IC_SEARCH = '<svg class="ic" style="width:15px;height:15px;opacity:.58" viewBox="0 0 24 24" stroke-width="2.1"><circle cx="10.5" cy="10.5" r="7"/><path d="M16 16l4.5 4.5"/></svg>';
+const IC_CHEV = '<svg class="ic" style="width:13px;height:13px;opacity:.45" viewBox="0 0 24 24" stroke-width="2.2"><path d="M9 6l6 6-6 6"/></svg>';
+const IC_BACK = '<svg class="ic" style="width:19px;height:19px" viewBox="0 0 24 24" stroke-width="2.2"><path d="M15 6l-6 6 6 6"/></svg>';
+const IC_BACK_AND = '<svg class="ic" style="width:19px;height:19px" viewBox="0 0 24 24" stroke-width="2.1"><path d="M19 12H5"/><path d="M11 6l-6 6 6 6"/></svg>';
+const IC_CHECK = '<svg class="ic" style="width:11px;height:11px" viewBox="0 0 24 24" stroke-width="2.8"><path d="M5 12.5l4.8 4.8L19 7"/></svg>';
+const IC_LIST = '<svg class="ic" viewBox="0 0 24 24" stroke-width="2"><circle cx="5" cy="7" r="1" fill="currentColor" stroke="none"/><path d="M9.5 7h10"/><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><path d="M9.5 12h10"/><circle cx="5" cy="17" r="1" fill="currentColor" stroke="none"/><path d="M9.5 17h10"/></svg>';
+const IC_GRID = '<svg class="ic" viewBox="0 0 24 24" stroke-width="2"><rect x="4" y="4" width="6.8" height="6.8" rx="1.6"/><rect x="13.2" y="4" width="6.8" height="6.8" rx="1.6"/><rect x="4" y="13.2" width="6.8" height="6.8" rx="1.6"/><rect x="13.2" y="13.2" width="6.8" height="6.8" rx="1.6"/></svg>';
+const IC_TAB_DEV = '<svg class="ic" style="width:19px;height:19px" viewBox="0 0 24 24" stroke-width="1.9"><rect x="3.5" y="3.5" width="7" height="7" rx="1.6"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.6"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.6"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.6"/></svg>';
+const IC_TAB_TX = '<svg class="ic" style="width:19px;height:19px" viewBox="0 0 24 24" stroke-width="1.9"><path d="M7 9l-4 4 4 4M3 13h13M17 5l4 4-4 4M21 9H8"/></svg>';
+const IC_DOWN = '<svg class="ic" style="width:13px;height:13px;opacity:.65" viewBox="0 0 24 24" stroke-width="2.2"><path d="M6 9l6 6 6-6"/></svg>';
+
+function setDataset(d){
+  state.dataset = d;
+  state.folderPath = [];
+  state.query = { ios: '', android: '' };
+  state.searchOpen = { ios: false, android: false };
+  state.category = 'all';
+  state.menu = null;
+  state.toast = null;
+  document.getElementById('data-rich').classList.toggle('active', d === 'rich');
+  document.getElementById('data-single').classList.toggle('active', d === 'single');
+  document.getElementById('data-empty').classList.toggle('active', d === 'empty');
+  ['ios', 'android'].forEach(os => {
+    const inp = document.getElementById('q-' + os);
+    if (inp) inp.value = '';
+  });
+  render();
+}
+
+function setGrid(g){
+  state.isGrid = g;
+  state.menu = null;
+  document.getElementById('view-list').classList.toggle('active', !g);
+  document.getElementById('view-grid').classList.toggle('active', g);
+  render();
+}
+
+function setTheme(t){
+  state.theme = t;
+  document.documentElement.dataset.theme = t;
+  document.getElementById('theme-light').classList.toggle('active', t === 'light');
+  document.getElementById('theme-dark').classList.toggle('active', t === 'dark');
+}
+
+function setCategory(cat){ state.category = cat; render(); }
+function setSort(s){ state.sort = s; state.menu = null; render(); }
+
+function openSearch(os){
+  if (state.searchOpen[os]) return;
+  state.menu = null;
+  state.searchOpen[os] = true;
+  syncHeader(os);
+  renderOverlays();
+  const inp = document.getElementById('q-' + os);
+  if (inp) setTimeout(() => inp.focus(), 60);
+}
+
+function closeSearch(os){
+  if (!state.searchOpen[os] && !state.query[os]) return;
+  state.searchOpen[os] = false;
+  state.query[os] = '';
+  const inp = document.getElementById('q-' + os);
+  if (inp) { inp.value = ''; inp.blur(); }
+  syncHeader(os);
+  renderBody(os);
+}
+
+function setQuery(os, q){
+  state.query[os] = q;
+  const clr = document.getElementById('clr-' + os);
+  if (clr) clr.classList.toggle('show', q.length > 0);
+  renderBody(os);
+}
+
+function clearQuery(os){
+  state.query[os] = '';
+  const inp = document.getElementById('q-' + os);
+  if (inp) { inp.value = ''; inp.focus(); }
+  const clr = document.getElementById('clr-' + os);
+  if (clr) clr.classList.remove('show');
+  renderBody(os);
+}
+
+function openFolder(path){
+  state.folderPath = path.split('/');
+  ['ios', 'android'].forEach(os => {
+    state.query[os] = '';
+    state.searchOpen[os] = false;
+    const inp = document.getElementById('q-' + os);
+    if (inp) inp.value = '';
+  });
+  render();
+}
+
+function goCrumb(idx){ state.folderPath = idx < 0 ? [] : state.folderPath.slice(0, idx + 1); render(); }
+function toggleMenu(os, kind, path){
+  if (state.menu && state.menu.os === os && state.menu.kind === kind && state.menu.path === path) {
+    state.menu = null;
+  } else {
+    state.menu = { os, kind, path: path || '' };
+  }
+  renderOverlays();
+}
+function closeMenu(){ state.menu = null; renderOverlays(); }
+function openExternal(os, path){
+  state.menu = null;
+  const item = datasetItems().find(it => it.path === path);
+  if (!item) { renderOverlays(); return; }
+  state.toast = { os, text: '已调用外部应用打开：' + item.name };
+  renderOverlays();
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { state.toast = null; renderOverlays(); }, 1800);
+}
+
+function renderCrumbs(os){
+  if ((state.query[os] || '').trim() || !state.folderPath.length) return '';
+  return `<div class="crumbs">
+    <button class="crumb" onclick="goCrumb(-1)">文件库</button>
+    ${state.folderPath.map((seg, i) => `
+      ${IC_CHEV}
+      <button class="crumb ${i === state.folderPath.length - 1 ? 'curr' : ''}" onclick="goCrumb(${i})">${esc(seg)}</button>
+    `).join('')}
+  </div>`;
+}
+
+function renderContent(os){
+  const entries = filteredEntries(os);
+  const q = (state.query[os] || '').trim();
+  if (!entries.length) {
+    return `<div class="empty-state">
+      <div style="opacity:.68">${folderSVG(54, os === 'ios' ? 'var(--ios-folder)' : 'var(--and-folder)')}</div>
+      <div class="empty-title">${!q && state.category === 'all' ? '暂无文件' : '无匹配文件'}</div>
+    </div>`;
+  }
+
+  if (state.isGrid) {
+    const folders = entries.filter(e => e.isDir);
+    const files = entries.filter(e => !e.isDir);
+    const folderGrid = folders.length ? (os === 'ios'
+      ? `<div class="ios-folders-grid">${folders.map(f => `
+          <button class="ios-folder-tile" onclick="openFolder('${esc(f.path)}')">
+            ${folderSVG(54, 'var(--ios-folder)')}
+            <span class="ft-name">${esc(f.name)}</span>
+            <span class="ft-sub num">${childCount(f.path)} 项</span>
+          </button>`).join('')}</div>`
+      : `<div class="and-folders-grid">${folders.map(f => `
+          <button class="and-folder-tile" onclick="openFolder('${esc(f.path)}')">
+            ${folderSVG(26, 'var(--and-folder)')}
+            <div style="min-width:0;flex:1">
+              <div class="ft-name" style="text-align:left">${esc(f.name)}</div>
+              <div class="g-sub num">${childCount(f.path)} 项</div>
+            </div>
+          </button>`).join('')}</div>`
+    ) : '';
+
+    const filesGrid = files.length ? `<div class="files-grid">${files.map(f => `
+      <div class="g-card" onclick="openExternal('${os}','${esc(f.path)}')">
+        <div class="g-prev">${fileIconHTML(f, 0, true)}</div>
+        <div class="g-foot">
+          <div style="flex:1;min-width:0">
+            <div class="g-title">${esc(f.name)}</div>
+            <div class="g-sub num">${fmtSize(f.size)}</div>
+          </div>
+          <button class="row-action" style="width:28px;height:28px" onclick="event.stopPropagation();toggleMenu('${os}','file','${esc(f.path)}')">${IC_DOTS}</button>
+        </div>
+      </div>`).join('')}</div>` : '';
+
+    return `<div class="grid-wrap">${folderGrid}${filesGrid}</div>`;
+  }
+
+  return entries.map((item, idx) => {
+    const meta = item.isDir
+      ? `${childCount(item.path)} 项 · ${fmtSize(item.size)}`
+      : [fmtSize(item.size), item.sender].filter(Boolean).join(' · ');
+    const click = item.isDir ? `openFolder('${esc(item.path)}')` : `openExternal('${os}','${esc(item.path)}')`;
+    return `
+      <div class="list-row" onclick="${click}">
+        <div class="row-icon">${fileIconHTML(item, 40, false)}</div>
+        <div class="row-meta">
+          <div class="row-name">${esc(item.name)}</div>
+          <div class="row-sub num">${esc(meta)}</div>
+        </div>
+        ${item.isDir
+          ? `<span style="padding-right:6px;display:flex">${IC_CHEV}</span>`
+          : `<button class="row-action" onclick="event.stopPropagation();toggleMenu('${os}','file','${esc(item.path)}')" title="更多操作">${IC_DOTS}</button>`}
+      </div>
+      ${idx < entries.length - 1 ? '<div class="row-div"></div>' : ''}
+    `;
+  }).join('');
+}
+
+function renderMenuOverlay(os){
+  if (!state.menu || state.menu.os !== os) return '';
+  if (state.menu.kind === 'top') {
+    return `<div class="pop-mask" onclick="closeMenu()"></div>
+    <div class="in-menu" role="menu">
+      <button class="im-item" onclick="setGrid(false)"><span>列表</span>${!state.isGrid ? IC_CHECK : ''}</button>
+      <button class="im-item" onclick="setGrid(true)"><span>图标</span>${state.isGrid ? IC_CHECK : ''}</button>
+      <div class="im-sep"></div>
+      ${SORTS.map(s => `<button class="im-item" onclick="setSort('${s.id}')"><span>${s.label}</span>${state.sort === s.id ? IC_CHECK : ''}</button>`).join('')}
+    </div>`;
+  }
+  return `<div class="pop-mask" onclick="closeMenu()"></div>
+  <div class="in-menu ctx" role="menu">
+    <button class="im-item" onclick="openExternal('${os}','${esc(state.menu.path)}')"><span>用其他应用打开</span></button>
+    <button class="im-item" onclick="closeMenu()"><span>导出到…</span></button>
+    <button class="im-item" onclick="closeMenu()"><span>分享</span></button>
+    <div class="im-sep"></div>
+    <button class="im-item" onclick="closeMenu()"><span>重命名</span></button>
+    <button class="im-item danger" onclick="closeMenu()"><span>移除</span></button>
+  </div>`;
+}
+
+function renderToast(os){
+  if (!state.toast || state.toast.os !== os) return '';
+  return `<div class="ext-toast">${esc(state.toast.text)}</div>`;
+}
+
+function mountPhone(os){
+  const isIOS = os === 'ios';
+  const el = document.getElementById(os + '-phone');
+  el.innerHTML = `
+    <div class="sb">
+      <span>15:05</span>
+      <div class="${isIOS ? 'ios-island' : 'and-cam'}"></div>
+      <div class="sb-icons"><span>5G</span><span>100%</span></div>
+    </div>
+    <header class="nav-header" id="hdr-${os}">
+      <div class="nav-left" id="left-${os}"></div>
+      <div class="nav-title" id="title-${os}">文件库</div>
+      <div class="search-capsule" id="sc-${os}" role="search" onclick="openSearch('${os}')" title="搜索">
+        <span class="sc-trigger">${IC_SEARCH}</span>
+        <input class="sc-input" id="q-${os}" type="text" autocomplete="off"
+               placeholder="搜索文件、文件夹或来源"
+               oninput="setQuery('${os}', this.value)"
+               onkeydown="if(event.key==='Escape')closeSearch('${os}')">
+        <button class="sc-clear" id="clr-${os}" type="button"
+                onclick="event.stopPropagation();clearQuery('${os}')" aria-label="清除">×</button>
+      </div>
+      <button class="more-btn" type="button" onclick="toggleMenu('${os}','top')" title="视图与排序">${IC_DOTS}</button>
+      <button class="cancel-btn" type="button" onclick="closeSearch('${os}')">取消</button>
+    </header>
+    <div id="body-${os}" style="display:flex;flex-direction:column;flex:1;min-height:0"></div>
+    ${isIOS
+      ? `<nav class="ios-tab-float">
+          <div class="ios-tab">${IC_TAB_DEV}<span>设备</span></div>
+          <div class="ios-tab">${IC_TAB_TX}<span>传输</span></div>
+          <div class="ios-tab active">${folderSVG(19, 'var(--ios-blue)')}<span>文件库</span></div>
+        </nav>`
+      : `<nav class="and-tab-bar">
+          <div class="and-tab"><div class="and-tab-pill">${IC_TAB_DEV}</div><span>设备</span></div>
+          <div class="and-tab"><div class="and-tab-pill">${IC_TAB_TX}</div><span>传输</span></div>
+          <div class="and-tab active"><div class="and-tab-pill">${folderSVG(19, 'var(--and-blue)')}</div><span>文件库</span></div>
+        </nav>`}
+    <div id="ovl-${os}"></div>
+  `;
+}
+
+function syncHeader(os){
+  const isIOS = os === 'ios';
+  const hdr = document.getElementById('hdr-' + os);
+  if (!hdr) return;
+  hdr.classList.toggle('search-open', !!state.searchOpen[os]);
+
+  const titleEl = document.getElementById('title-' + os);
+  const title = state.folderPath.length
+    ? state.folderPath[state.folderPath.length - 1]
+    : '文件库';
+  titleEl.textContent = title;
+
+  const leftEl = document.getElementById('left-' + os);
+  if (state.folderPath.length) {
+    leftEl.innerHTML = isIOS
+      ? `<button class="ios-back" onclick="goCrumb(${state.folderPath.length - 2})">${IC_BACK}<span>返回</span></button>`
+      : `<button class="and-back" onclick="goCrumb(${state.folderPath.length - 2})" title="返回">${IC_BACK_AND}</button>`;
+  } else {
+    leftEl.innerHTML = '';
+  }
+
+  const clr = document.getElementById('clr-' + os);
+  if (clr) clr.classList.toggle('show', (state.query[os] || '').length > 0);
+}
+
+function renderBody(os){
+  const body = document.getElementById('body-' + os);
+  if (!body) return;
+  const chips = `<div class="chip-strip">
+    ${CATS.map(c => `<button class="chip ${state.category === c.id ? 'active' : ''}" onclick="setCategory('${c.id}')">
+      ${state.category === c.id ? IC_CHECK : ''}<span>${c.label}</span>
+    </button>`).join('')}
+  </div>`;
+  body.innerHTML = `
+    ${chips}
+    ${renderCrumbs(os)}
+    <div class="hairline-full"></div>
+    <div class="scroll-body">${renderContent(os)}</div>
+  `;
+}
+
+function renderOverlays(){
+  ['ios', 'android'].forEach(os => {
+    const ovl = document.getElementById('ovl-' + os);
+    if (ovl) ovl.innerHTML = renderMenuOverlay(os) + renderToast(os);
+  });
+}
+
+function render(){
+  ['ios', 'android'].forEach(os => {
+    syncHeader(os);
+    renderBody(os);
+  });
+  renderOverlays();
+}
+
+mountPhone('ios');
+mountPhone('android');
+render();
+</script>
+</body>
+</html>

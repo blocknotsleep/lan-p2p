@@ -146,7 +146,7 @@ final class BackgroundUpload: NSObject, URLSessionTaskDelegate, @unchecked Senda
 
     @MainActor
     func enqueue(id: String, peer: Device, title: String, file: URL, name: String, size: UInt64,
-                 waiting: () -> Void) async throws {
+                 folder: String? = nil, waiting: () -> Void) async throws {
         guard !peer.expired, Native.sharedAvailable else { throw TransferError("设备已过期或共享容器不可用") }
         var submitted = false
         defer { if !submitted { UploadStore.remove(id) } }
@@ -155,8 +155,12 @@ final class BackgroundUpload: NSObject, URLSessionTaskDelegate, @unchecked Senda
         waiting()
         // The LP01 mTLS control channel verifies the exact paired Mac and obtains
         // the user's decision before handing a single byte to the HTTP transport.
-        let reply = try await Native.call("reserve_upload", ["peerId":peer.id, "address":peer.address,
-            "name":name, "size":size, "sha256":digest, "job":id])
+        var payload: [String: Any] = ["peerId": peer.id, "address": peer.address,
+            "name": name, "size": size, "sha256": digest, "job": id]
+        if let clean = folder?.trimmingCharacters(in: .whitespacesAndNewlines), !clean.isEmpty {
+            payload["folder"] = clean
+        }
+        let reply = try await Native.call("reserve_upload", payload)
         try Task.checkCancellation()
         guard let token = reply.uploadToken, token.count == 64,
               token.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }),

@@ -71,7 +71,7 @@ internal class SharePopupModel(private val app: Application) :
                     FileUi("${documents.size} 个文件", size(total))
                 }
                 state.value = UiState(loading = false, devices = peers.snapshot(date),
-                    shared = summary)
+                    shared = summary, sharedCount = documents.size)
                 tasksChanged()
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -95,13 +95,48 @@ internal class SharePopupModel(private val app: Application) :
         }
     }
 
-    fun sendTo(id: String): Boolean {
+    fun sendTo(
+        id: String,
+        singleName: String? = null,
+        groupFolder: String? = null,
+        batchPrefix: String? = null
+    ): Boolean {
         val current = state.value
         if (!active || submitted || files.isEmpty() || current.loading || current.busy) return false
         val peer = peers.get(id) ?: return false
         if (!peer.online() || peer.expired()) return false
+
+        val cleanFolder = groupFolder?.trim().orEmpty().ifEmpty { null }
+        if (cleanFolder != null && !FileVault.validComponent(cleanFolder)) {
+            state.value = current.copy(notice = "分组文件夹名称不合法")
+            return false
+        }
+
+        val effectiveItems = if (files.size == 1) {
+            val only = files.first()
+            val parts = FileVault.splitExtension(only.name())
+            val base = singleName?.trim().orEmpty()
+            val finalName = if (base.isEmpty()) only.name() else base + parts.second
+            if (base.isNotEmpty() && !FileVault.validComponent(finalName)) {
+                state.value = current.copy(notice = "文件名不合法")
+                return false
+            }
+            listOf(Transfers.Item(only.uri(), finalName, only.size()))
+        } else {
+            val prefix = batchPrefix?.trim().orEmpty()
+            if (prefix.isNotEmpty() && !FileVault.validComponent(prefix)) {
+                state.value = current.copy(notice = "批量命名前缀不合法")
+                return false
+            }
+            if (prefix.isEmpty()) files else files.mapIndexed { idx, item ->
+                val ext = FileVault.splitExtension(item.name()).second
+                val name = String.format(java.util.Locale.US, "%s_%02d%s", prefix, idx + 1, ext)
+                Transfers.Item(item.uri(), name, item.size())
+            }
+        }
+
         submitted = true
-        if (center.startShare(peer, peers.label(peer), files)) return true
+        if (center.startShare(peer, peers.label(peer), effectiveItems, cleanFolder)) return true
         submitted = false
         state.value = current.copy(notice = "无法开始发送，请检查连接和文件权限后重试")
         return false

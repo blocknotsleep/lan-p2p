@@ -2,6 +2,9 @@ apply plugin: 'com.android.application'
 apply plugin: 'org.jetbrains.kotlin.android'
 apply plugin: 'org.jetbrains.kotlin.plugin.compose'
 
+def keystorePropsFile = file(System.getenv('LANP2P_KEYSTORE_PROPS') ?: "${System.getProperty('user.home')}/.lan-p2p/android-release.properties")
+def hasReleaseKeystore = keystorePropsFile.isFile()
+
 android {
     namespace 'dev.lanp2p.app'
     compileSdk 35
@@ -12,10 +15,32 @@ android {
         minSdk 26
         targetSdk 35
         testInstrumentationRunner 'dev.lanp2p.app.DiscoveryProbe'
-        versionCode 9
-        versionName '0.9.0'
+        versionCode 10
+        versionName '0.10.0'
         ndk {
             abiFilters 'arm64-v8a'
+        }
+    }
+
+    signingConfigs {
+        if (hasReleaseKeystore) {
+            release {
+                def props = new Properties()
+                keystorePropsFile.withInputStream { props.load(it) }
+                storeFile file(props['storeFile'])
+                storePassword props['storePassword']
+                keyAlias props['keyAlias']
+                keyPassword props['keyPassword']
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            if (hasReleaseKeystore) {
+                signingConfig signingConfigs.release
+            }
         }
     }
 

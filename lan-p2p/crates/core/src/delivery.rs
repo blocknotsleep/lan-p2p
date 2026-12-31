@@ -29,6 +29,8 @@ enum Frame {
     Offer {
         name: String,
         size: u64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        folder: Option<String>,
     },
     Ready,
     Waiting,
@@ -150,7 +152,21 @@ pub fn send(
     progress: &mut dyn FnMut(u64, u64),
     check: &mut dyn FnMut() -> Result<()>,
 ) -> Result<Receipt> {
-    send_offer(io, name, size, check)?;
+    send_in_folder(io, reader, name, size, None, progress, check)
+}
+
+/// 发送文件并附带可选的分组子文件夹名（接收端校验合法后存入今日目录的对应子文件夹）。
+#[allow(clippy::too_many_arguments)]
+pub fn send_in_folder(
+    io: &mut (impl Read + Write),
+    reader: &mut impl Read,
+    name: &str,
+    size: u64,
+    folder: Option<&str>,
+    progress: &mut dyn FnMut(u64, u64),
+    check: &mut dyn FnMut() -> Result<()>,
+) -> Result<Receipt> {
+    send_offer_in_folder(io, name, size, folder, check)?;
     let digest = copy_body(reader, io, size, progress, check)?;
     check()?;
     io.write_all(&digest)?;
@@ -176,21 +192,42 @@ pub fn send(
     })
 }
 
+#[allow(dead_code)]
 pub(crate) fn send_offer(
     io: &mut (impl Read + Write),
     name: &str,
     size: u64,
     check: &mut dyn FnMut() -> Result<()>,
 ) -> Result<()> {
+    send_offer_in_folder(io, name, size, None, check)
+}
+
+pub(crate) fn send_offer_in_folder(
+    io: &mut (impl Read + Write),
+    name: &str,
+    size: u64,
+    folder: Option<&str>,
+    check: &mut dyn FnMut() -> Result<()>,
+) -> Result<()> {
     check()?;
     if !valid_offer_name(name) {
         return Err(reject(io, "文件名不适合跨平台保存，请改名后重试"));
     }
+    let clean_folder = match folder.map(str::trim).filter(|s| !s.is_empty()) {
+        Some(f) => {
+            if !valid_offer_name(f) {
+                return Err(reject(io, "分组文件夹名称不合法，请修改后重试"));
+            }
+            Some(f.to_owned())
+        }
+        None => None,
+    };
     write_frame(
         io,
         Frame::Offer {
             name: name.into(),
             size,
+            folder: clean_folder,
         },
     )?;
     let started = Instant::now();
@@ -229,7 +266,14 @@ pub fn receive(
     )
 }
 
+pub(crate) enum GateDecision {
+    Wait,
+    Reject,
+    Accept(PathBuf),
+}
+
 /// 判断同意之后才建立临时文件并返回 Ready。等待时双向心跳检测断开和取消。
+#[allow(dead_code)]
 pub(crate) fn approve_offer(
     io: &mut (impl Read + Write),
     dir: &Path,
@@ -237,32 +281,63 @@ pub(crate) fn approve_offer(
     approve: &mut dyn FnMut(&str, u64) -> Result<Option<bool>>,
     heartbeat: bool,
 ) -> Result<(String, u64, PathBuf)> {
-    let Frame::Offer { name, size } = read_frame(io)? else {
+    let base = dir.to_path_buf();
+    approve_offer_to(
+        io,
+        dir,
+        check,
+        &mut |name, size, _| match approve(name, size)? {
+            Some(true) => Ok(GateDecision::Accept(base.clone())),
+            Some(false) => Ok(GateDecision::Reject),
+            None => Ok(GateDecision::Wait),
+        },
+        heartbeat,
+    )
+}
+
+/// 与 `approve_offer` 相同，但允许同意回调返回最终目标目录（例如今日文件夹下的自定义子目录）。
+pub(crate) fn approve_offer_to(
+    io: &mut (impl Read + Write),
+    dir: &Path,
+    check: &mut dyn FnMut() -> Result<()>,
+    approve: &mut dyn FnMut(&str, u64, Option<&str>) -> Result<GateDecision>,
+    heartbeat: bool,
+) -> Result<(String, u64, PathBuf)> {
+    let Frame::Offer { name, size, folder } = read_frame(io)? else {
         bail!("缺少文件信息");
     };
     if !valid_offer_name(&name) {
         return Err(reject(io, "文件名无效"));
     }
+    let sender_folder = match folder.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        Some(f) => {
+            if !valid_offer_name(f) {
+                return Err(reject(io, "分组文件夹名称无效"));
+            }
+            Some(f.to_owned())
+        }
+        None => None,
+    };
     let dir = dir.canonicalize().context("接收目录不可用")?;
     if size > fs2::available_space(&dir)? {
         return Err(reject(io, "接收端可用空间不足"));
     }
     let start = Instant::now();
     let deadline = Duration::from_secs(if heartbeat { 75 } else { 25 });
-    loop {
+    let target_dir = loop {
         check()?;
         if start.elapsed() >= deadline {
             return Err(reject(io, "等待接收超时"));
         }
-        match approve(&name, size) {
-            Ok(Some(true)) => break,
-            Ok(Some(false)) => return Err(reject(io, "接收方已拒绝")),
+        match approve(&name, size, sender_folder.as_deref()) {
+            Ok(GateDecision::Accept(chosen)) => break chosen,
+            Ok(GateDecision::Reject) => return Err(reject(io, "接收方已拒绝")),
             Err(e) => {
                 // Never relay arbitrary local errors (paths, etc.) to a remote peer.
                 let _ = reject(io, "接收方未同意，请求已超时或取消");
                 return Err(e);
             }
-            Ok(None) => {
+            Ok(GateDecision::Wait) => {
                 std::thread::sleep(CHECK_INTERVAL);
                 if heartbeat {
                     write_frame(io, Frame::Waiting)?;
@@ -270,9 +345,13 @@ pub(crate) fn approve_offer(
                 }
             }
         }
+    };
+    let target_dir = target_dir.canonicalize().context("接收目录不可用")?;
+    if size > fs2::available_space(&target_dir)? {
+        return Err(reject(io, "接收端可用空间不足"));
     }
     check()?;
-    Ok((name, size, dir))
+    Ok((name, size, target_dir))
 }
 
 pub(crate) fn confirm_offer(io: &mut impl Write) -> Result<()> {
@@ -287,7 +366,30 @@ pub(crate) fn receive_gated(
     approve: &mut dyn FnMut(&str, u64) -> Result<Option<bool>>,
     heartbeat: bool,
 ) -> Result<Receipt> {
-    let (name, size, dir) = approve_offer(io, dir, check, approve, heartbeat)?;
+    let base = dir.to_path_buf();
+    receive_gated_to(
+        io,
+        dir,
+        progress,
+        check,
+        &mut |name, size, _| match approve(name, size)? {
+            Some(true) => Ok(GateDecision::Accept(base.clone())),
+            Some(false) => Ok(GateDecision::Reject),
+            None => Ok(GateDecision::Wait),
+        },
+        heartbeat,
+    )
+}
+
+pub(crate) fn receive_gated_to(
+    io: &mut (impl Read + Write),
+    dir: &Path,
+    progress: &mut dyn FnMut(&str, u64, u64),
+    check: &mut dyn FnMut() -> Result<()>,
+    approve: &mut dyn FnMut(&str, u64, Option<&str>) -> Result<GateDecision>,
+    heartbeat: bool,
+) -> Result<Receipt> {
+    let (name, size, dir) = approve_offer_to(io, dir, check, approve, heartbeat)?;
     let mut file = tempfile::Builder::new()
         .prefix(".lan-p2p-")
         .suffix(".part")
@@ -388,10 +490,65 @@ mod tests {
         let frame = Frame::Offer {
             name: name.into(),
             size,
+            folder: None,
         };
         write_frame(pipe.input.get_mut(), frame).unwrap();
         pipe.input.get_mut().extend_from_slice(payload);
         pipe
+    }
+
+    #[test]
+    fn offer_folder_round_trip_and_rejects_traversal() -> Result<()> {
+        let dir = tempdir()?;
+        let body = b"hello folder";
+        let mut pipe = Pipe::default();
+        write_frame(
+            pipe.input.get_mut(),
+            Frame::Offer {
+                name: "invoice.pdf".into(),
+                size: body.len() as u64,
+                folder: Some("出差报销".into()),
+            },
+        )?;
+        pipe.input.get_mut().extend_from_slice(body);
+        pipe.input.get_mut().extend_from_slice(&Sha256::digest(body));
+        let mut seen = None;
+        let receipt = receive_gated_to(
+            &mut pipe,
+            dir.path(),
+            &mut |_, _, _| {},
+            &mut || Ok(()),
+            &mut |_, _, folder| {
+                seen = folder.map(str::to_owned);
+                Ok(GateDecision::Accept(dir.path().to_path_buf()))
+            },
+            false,
+        )?;
+        assert_eq!(seen.as_deref(), Some("出差报销"));
+        assert_eq!(receipt.name, "invoice.pdf");
+
+        for bad in ["../evil", "a/b", ".hidden"] {
+            let mut bad_pipe = Pipe::default();
+            write_frame(
+                bad_pipe.input.get_mut(),
+                Frame::Offer {
+                    name: "a.txt".into(),
+                    size: 1,
+                    folder: Some(bad.into()),
+                },
+            )?;
+            assert!(
+                approve_offer_to(
+                    &mut bad_pipe,
+                    dir.path(),
+                    &mut || Ok(()),
+                    &mut |_, _, _| Ok(GateDecision::Accept(dir.path().to_path_buf())),
+                    false
+                )
+                .is_err()
+            );
+        }
+        Ok(())
     }
 
     #[test]

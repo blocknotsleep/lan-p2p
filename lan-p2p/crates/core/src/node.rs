@@ -20,6 +20,12 @@ use std::{
 
 /// None 继续等待，Some(true) 接受，Some(false) 拒绝。
 pub type Approve<'a> = dyn FnMut(&Peer, &str, u64) -> Result<Option<bool>> + 'a;
+pub enum Approval {
+    Accept(Option<String>),
+    Reject,
+}
+pub type ApproveFolder<'a> =
+    dyn FnMut(&Peer, &str, u64, Option<&str>) -> Result<Option<Approval>> + 'a;
 pub type FileProgress<'a> = dyn FnMut(&Peer, bool, &str, u64, u64) + 'a;
 
 /// Compute this per incoming file, not once when the long-running service starts.
@@ -34,6 +40,7 @@ pub fn today_folder() -> Result<String> {
 pub enum Event {
     Paired(Peer),
     Online(Peer),
+    Renamed(Peer),
     Reserved(Peer),
     Declined(Peer),
     Received(Peer, Receipt),
@@ -69,8 +76,15 @@ enum Control {
     CodeDenied,
     Ping,
     Pong { pending: bool },
-    Poll,
-    Pending { offer: Option<Pending> },
+    Poll {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        name: Option<String>,
+    },
+    Pending {
+        offer: Option<Pending>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        name: Option<String>,
+    },
     Accept { id: String },
     Decline { id: String },
     Paired { name: String },
@@ -266,7 +280,7 @@ impl Node {
         } else {
             address.trim()
         };
-        let heartbeat = matches!(request, Control::Ping | Control::Poll);
+        let heartbeat = matches!(request, Control::Ping | Control::Poll { .. });
         let reservation = matches!(request, Control::ReserveUpload { .. });
         let (mut io, _) = self.connect(addr, Some(Sha256::digest(&peer.cert).into()), heartbeat)?;
         self.still_authorized(&peer)?;
@@ -300,8 +314,25 @@ impl Node {
     }
 
     pub fn poll_peer(&self, id: &str, address: &str) -> Result<Option<Pending>> {
-        let (_, _, response) = self.begin(Some(id), address, Control::Poll)?;
-        let Control::Pending { offer } = response else {
+        self.poll_peer_named(id, address, None).map(|(offer, _)| offer)
+    }
+
+    pub fn poll_peer_named(
+        &self,
+        id: &str,
+        address: &str,
+        self_name: Option<&str>,
+    ) -> Result<(Option<Pending>, Option<String>)> {
+        let name = self_name
+            .map(str::trim)
+            .filter(|n| !n.is_empty() && Self::validate_name(n).is_ok())
+            .map(str::to_owned);
+        let (_, peer, response) = self.begin(Some(id), address, Control::Poll { name })?;
+        let Control::Pending {
+            offer,
+            name: peer_name,
+        } = response
+        else {
             bail!("对端未提供待收文件信息")
         };
         if let Some(p) = &offer {
@@ -309,8 +340,19 @@ impl Node {
                 delivery::valid_offer_name(&p.name) && Pending::matches(&p.id, &p.name, p.size),
                 "待收文件信息无效"
             );
+            if let Some(f) = &p.folder {
+                ensure!(delivery::valid_offer_name(f), "待收文件分组无效");
+            }
         }
-        Ok(offer)
+        let renamed = if let Some(remote_name) = peer_name {
+            match self.update_peer_name(&peer, &remote_name) {
+                Ok(true) => Some(remote_name),
+                _ => None,
+            }
+        } else {
+            None
+        };
+        Ok((offer, renamed))
     }
 
     pub fn decline(&self, id: &str, address: &str, offer_id: &str) -> Result<()> {
@@ -335,6 +377,20 @@ impl Node {
         sha256: &str,
         check: &mut dyn FnMut() -> Result<()>,
     ) -> Result<UploadGrant> {
+        self.reserve_upload_in_folder(peer_id, address, name, size, sha256, None, check)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn reserve_upload_in_folder(
+        &self,
+        peer_id: &str,
+        address: &str,
+        name: &str,
+        size: u64,
+        sha256: &str,
+        folder: Option<&str>,
+        check: &mut dyn FnMut() -> Result<()>,
+    ) -> Result<UploadGrant> {
         check()?;
         ensure!(delivery::valid_offer_name(name), "文件名无效");
         let mut digest = [0; 32];
@@ -345,7 +401,7 @@ impl Node {
             address,
             Control::ReserveUpload { sha256: digest },
         )?;
-        delivery::send_offer(&mut io, name, size, &mut || {
+        delivery::send_offer_in_folder(&mut io, name, size, folder, &mut || {
             check()?;
             self.still_authorized(&peer)
         })?;
@@ -379,9 +435,24 @@ impl Node {
         progress: &mut dyn FnMut(u64, u64),
         check: &mut dyn FnMut() -> Result<()>,
     ) -> Result<Receipt> {
+        self.send_checked_in_folder(peer_id, address, reader, name, size, None, progress, check)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn send_checked_in_folder(
+        &self,
+        peer_id: Option<&str>,
+        address: &str,
+        reader: &mut impl Read,
+        name: &str,
+        size: u64,
+        folder: Option<&str>,
+        progress: &mut dyn FnMut(u64, u64),
+        check: &mut dyn FnMut() -> Result<()>,
+    ) -> Result<Receipt> {
         check()?;
         let (mut io, peer, _) = self.begin(peer_id, address, Control::UploadChecked)?;
-        delivery::send(&mut io, reader, name, size, progress, &mut || {
+        delivery::send_in_folder(&mut io, reader, name, size, folder, progress, &mut || {
             check()?;
             self.still_authorized(&peer)
         })
@@ -513,11 +584,34 @@ impl Node {
 
     pub fn handle_named(
         &self,
-        mut tcp: TcpStream,
+        tcp: TcpStream,
         inbox: &Path,
         name: &str,
         progress: &mut FileProgress<'_>,
         approve: &mut Approve<'_>,
+        check: &mut dyn FnMut() -> Result<()>,
+    ) -> Result<Event> {
+        self.handle_named_with_folder(
+            tcp,
+            inbox,
+            name,
+            progress,
+            &mut |peer, filename, size, _| match approve(peer, filename, size)? {
+                Some(true) => Ok(Some(Approval::Accept(None))),
+                Some(false) => Ok(Some(Approval::Reject)),
+                None => Ok(None),
+            },
+            check,
+        )
+    }
+
+    pub fn handle_named_with_folder(
+        &self,
+        mut tcp: TcpStream,
+        inbox: &Path,
+        name: &str,
+        progress: &mut FileProgress<'_>,
+        approve: &mut ApproveFolder<'_>,
         check: &mut dyn FnMut() -> Result<()>,
     ) -> Result<Event> {
         Self::validate_name(name)?;
@@ -583,14 +677,27 @@ impl Node {
             let _ = write(&mut io, Control::Denied);
         })?;
         match request {
-            Control::Poll => {
+            Control::Poll { name: peer_name } => {
+                let mut renamed = false;
+                let mut updated = peer.clone();
+                if let Some(remote_name) = peer_name
+                    && let Ok(true) = self.update_peer_name(&peer, &remote_name)
+                {
+                    updated.name = remote_name;
+                    renamed = true;
+                }
                 write(
                     &mut io,
                     Control::Pending {
-                        offer: peer.pending_info(),
+                        offer: updated.pending_info(),
+                        name: Some(name.into()),
                     },
                 )?;
-                Ok(Event::Online(peer))
+                Ok(if renamed {
+                    Event::Renamed(updated)
+                } else {
+                    Event::Online(updated)
+                })
             }
             Control::Decline { id } => {
                 self.take_offer(&peer, Some(&id)).inspect_err(|_| {
@@ -614,28 +721,52 @@ impl Node {
                 // A peer can pause before supplying the metadata. Re-read permissions once
                 // on receipt; never convert a dialog already in flight to auto-accept.
                 let mut prompted = false;
+                let mut chosen_folder: Option<String> = None;
                 let mut verify = || {
                     check()?;
                     self.still_authorized(&peer)
                 };
-                let mut gate = |filename: &str, size| {
-                    peer.check()?;
-                    if !prompted && peer.auto_accept && self.lookup(&peer.cert)?.auto_accept {
-                        return Ok(Some(true));
-                    }
-                    prompted = true;
-                    approve(&peer, filename, size)
-                };
+                let mut gate =
+                    |filename: &str, size, sender_folder: Option<&str>| -> Result<delivery::GateDecision> {
+                        peer.check()?;
+                        let sender_clean = sender_folder
+                            .map(str::trim)
+                            .filter(|s| !s.is_empty())
+                            .map(str::to_owned);
+                        if !prompted && peer.auto_accept && self.lookup(&peer.cert)?.auto_accept {
+                            let dest = self.upload_dir_named(inbox, sender_clean.as_deref())?;
+                            chosen_folder = sender_clean;
+                            return Ok(delivery::GateDecision::Accept(dest));
+                        }
+                        prompted = true;
+                        match approve(&peer, filename, size, sender_clean.as_deref())? {
+                            Some(Approval::Accept(folder)) => {
+                                let clean = folder
+                                    .as_deref()
+                                    .map(str::trim)
+                                    .filter(|s| !s.is_empty())
+                                    .map(str::to_owned)
+                                    .or(sender_clean);
+                                let dest = self.upload_dir_named(inbox, clean.as_deref())?;
+                                chosen_folder = clean;
+                                Ok(delivery::GateDecision::Accept(dest))
+                            }
+                            Some(Approval::Reject) => Ok(delivery::GateDecision::Reject),
+                            None => Ok(delivery::GateDecision::Wait),
+                        }
+                    };
                 if let Control::ReserveUpload { sha256 } = request {
                     let (file, size, _) =
-                        delivery::approve_offer(&mut io, &dir, &mut verify, &mut gate, true)?;
+                        delivery::approve_offer_to(&mut io, &dir, &mut verify, &mut gate, true)?;
                     peer.check()?;
-                    let (token, expires) = self.uploads.issue(&peer, file, size, sha256)?;
+                    let (token, expires) =
+                        self.uploads
+                            .issue_in_folder(&peer, file, size, sha256, chosen_folder)?;
                     delivery::confirm_offer(&mut io)?;
                     write(&mut io, Control::Reserved { token, expires })?;
                     return Ok(Event::Reserved(peer));
                 }
-                let receipt = delivery::receive_gated(
+                let receipt = delivery::receive_gated_to(
                     &mut io,
                     &dir,
                     &mut |filename, done, total| progress(&peer, false, filename, done, total),
@@ -661,12 +792,8 @@ impl Node {
                         },
                     );
                 })?;
-                let filename = offer
-                    .path
-                    .file_name()
-                    .and_then(|s| s.to_str())
-                    .context("文件名无效")?;
-                progress(&peer, true, filename, 0, offer.size);
+                let filename = offer.file_name().context("文件名无效")?;
+                progress(&peer, true, &filename, 0, offer.size);
                 ensure!(
                     offer.path.canonicalize()? == offer.path && offer.path.is_file(),
                     "待发送文件已变更"
@@ -681,9 +808,9 @@ impl Node {
                 let receipt = delivery::send(
                     &mut io,
                     &mut file,
-                    filename,
+                    &filename,
                     offer.size,
-                    &mut |done, total| progress(&peer, true, filename, done, total),
+                    &mut |done, total| progress(&peer, true, &filename, done, total),
                     &mut || {
                         check()?;
                         self.still_authorized(&peer)
@@ -704,6 +831,23 @@ impl Node {
             dir.parent() == Some(inbox.canonicalize()?.as_path()),
             "接收目录已变更"
         );
+        Ok(dir)
+    }
+
+    pub(crate) fn upload_dir_named(&self, inbox: &Path, subfolder: Option<&str>) -> Result<PathBuf> {
+        let today = self.upload_dir(inbox)?;
+        let Some(sub) = subfolder.map(str::trim).filter(|s| !s.is_empty()) else {
+            return Ok(today);
+        };
+        ensure!(
+            delivery::valid_offer_name(sub),
+            "文件夹名称不合法，请勿包含路径符号或以句点开头"
+        );
+        let dir = today.join(sub);
+        ensure!(!dir.is_symlink(), "子文件夹不能是符号链接");
+        self.check_inbox(&dir)?;
+        let dir = dir.canonicalize()?;
+        ensure!(dir.parent() == Some(today.as_path()), "接收子目录已变更");
         Ok(dir)
     }
 }

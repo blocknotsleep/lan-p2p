@@ -1,0 +1,811 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>局域互传 · v5 原生通知与多文件聚合原型</title>
+<style>
+*,*::before,*::after{box-sizing:border-box}
+:root{
+  --stage-bg:#ECEEF2;
+  --nav-bg:rgba(255,255,255,.80);
+  --nav-border:rgba(0,0,0,.07);
+  --stage-ink:#1D1D1F;
+  --stage-dim:#6E6E73;
+
+  --wall:linear-gradient(135deg,#CFDDF2 0%,#E6ECF5 50%,#CBD9EA 100%);
+  --menubar:rgba(255,255,255,.72);
+  --menubar-ink:#1D1D1F;
+
+  /* Native macOS Glass & Surface (Light) */
+  --glass:rgba(250,250,252,.86);
+  --notif-bg:rgba(252,252,254,.88);
+  --surface:#FFFFFF;
+  --surface-2:#F2F2F7;
+  --row-hover:rgba(0,0,0,.04);
+  --hairline:rgba(0,0,0,.08);
+  --hairline-2:rgba(0,0,0,.13);
+  --ink:#1D1D1F;
+  --ink-2:#3A3A3C;
+  --dim:#86868B;
+  --dim-2:#AEAEB2;
+
+  --accent:#007AFF;
+  --accent-hover:#0066D6;
+  --accent-soft:rgba(0,122,255,.11);
+  --online:#34C759;
+  --online-soft:rgba(52,199,89,.14);
+  --amber:#FF9500;
+  --amber-soft:rgba(255,149,0,.14);
+  --danger:#FF3B30;
+
+  --seg-bg:rgba(118,118,128,.12);
+  --seg-active:#FFFFFF;
+  --seg-shadow:0 1px 3px rgba(0,0,0,.10), 0 0 0 .5px rgba(0,0,0,.04);
+  --pop-shadow:0 0 0 .5px rgba(0,0,0,.12), 0 24px 60px -12px rgba(0,0,0,.22), 0 6px 18px -4px rgba(0,0,0,.08);
+  --notif-shadow:0 0 0 .5px rgba(0,0,0,.10), 0 12px 32px -6px rgba(0,0,0,.18), 0 2px 6px rgba(0,0,0,.06);
+  --card-shadow:0 1px 2px rgba(0,0,0,.04), 0 0 0 .5px rgba(0,0,0,.06);
+  --pill-bg:rgba(0,0,0,.05);
+}
+
+html[data-theme="dark"]{
+  --stage-bg:#0B0C0F;
+  --nav-bg:rgba(22,22,25,.80);
+  --nav-border:rgba(255,255,255,.08);
+  --stage-ink:#F5F5F7;
+  --stage-dim:#98989D;
+
+  --wall:linear-gradient(135deg,#19202D 0%,#12141B 52%,#1D2636 100%);
+  --menubar:rgba(24,24,28,.74);
+  --menubar-ink:#F5F5F7;
+
+  --glass:rgba(34,34,38,.86);
+  --notif-bg:rgba(38,38,42,.88);
+  --surface:#242428;
+  --surface-2:#2E2E32;
+  --row-hover:rgba(255,255,255,.06);
+  --hairline:rgba(255,255,255,.10);
+  --hairline-2:rgba(255,255,255,.17);
+  --ink:#F5F5F7;
+  --ink-2:#D1D1D6;
+  --dim:#8E8E93;
+  --dim-2:#636366;
+
+  --accent:#0A84FF;
+  --accent-hover:#3399FF;
+  --accent-soft:rgba(10,132,255,.20);
+  --online:#30D158;
+  --online-soft:rgba(48,209,88,.18);
+  --amber:#FF9F0A;
+  --amber-soft:rgba(255,159,10,.18);
+  --danger:#FF453A;
+
+  --seg-bg:rgba(118,118,128,.24);
+  --seg-active:#3A3A3E;
+  --seg-shadow:0 1px 3px rgba(0,0,0,.35), inset 0 .5px 0 rgba(255,255,255,.10);
+  --pop-shadow:inset 0 .5px 0 rgba(255,255,255,.14), 0 0 0 .5px rgba(0,0,0,.7), 0 28px 72px -12px rgba(0,0,0,.72);
+  --notif-shadow:inset 0 .5px 0 rgba(255,255,255,.14), 0 0 0 .5px rgba(0,0,0,.6), 0 16px 38px -8px rgba(0,0,0,.65);
+  --card-shadow:inset 0 .5px 0 rgba(255,255,255,.08), 0 2px 8px rgba(0,0,0,.22);
+  --pill-bg:rgba(255,255,255,.08);
+}
+
+body{
+  margin:0;min-height:100vh;
+  font:13.5px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text","SF Pro Display","PingFang SC",sans-serif;
+  color:var(--stage-ink);background:var(--stage-bg);
+  -webkit-font-smoothing:antialiased;
+}
+button{
+  font:inherit;color:inherit;appearance:none;border:0;background:none;padding:0;cursor:pointer;
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  border-radius:8px;font-weight:500;white-space:nowrap;
+  transition:background .14s ease, color .14s ease, transform .12s ease, opacity .14s ease;
+}
+button:active{transform:scale(.975)}
+h1,h2,h3,p{margin:0}
+svg{display:block;flex-shrink:0}
+.ic{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.mono{font-family:ui-monospace,"SF Mono",Menlo,monospace;font-variant-numeric:tabular-nums}
+.num{font-variant-numeric:tabular-nums}
+
+/* Top Nav */
+.top-nav{
+  position:sticky;top:0;z-index:40;
+  display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;
+  min-height:58px;padding:8px clamp(14px,2.5vw,32px);
+  background:var(--nav-bg);
+  backdrop-filter:blur(24px) saturate(180%);-webkit-backdrop-filter:blur(24px) saturate(180%);
+  border-bottom:1px solid var(--nav-border);
+}
+.brand{display:flex;align-items:center;gap:9px}
+.brand-mark{
+  width:25px;height:25px;border-radius:6.5px;
+  background:linear-gradient(145deg,#2C92FF,#0060DF);color:#fff;
+  display:grid;place-items:center;
+  box-shadow:inset 0 .5px 0 rgba(255,255,255,.35), 0 2px 5px rgba(0,122,255,.28);
+}
+.brand b{font-size:14.5px;font-weight:650;letter-spacing:-.2px}
+.tag-v5{font-size:11px;font-weight:620;color:var(--accent);background:var(--accent-soft);padding:2px 7px;border-radius:99px}
+.brand-sub{font-size:12px;color:var(--stage-dim);border-left:1px solid var(--nav-border);padding-left:9px}
+
+.seg{display:inline-flex;gap:2px;padding:3px;border-radius:10px;background:var(--seg-bg)}
+.seg button{height:28px;padding:0 11px;font-size:12px;color:var(--stage-dim);border-radius:7.5px}
+.seg button:hover{color:var(--stage-ink)}
+.seg button.active{background:var(--seg-active);color:var(--stage-ink);font-weight:600;box-shadow:var(--seg-shadow)}
+
+.controls{display:flex;align-items:center;gap:8px}
+.cbtn{
+  height:30px;padding:0 10px;font-size:12px;border-radius:8px;
+  background:var(--surface);border:1px solid var(--nav-border);color:var(--stage-ink);
+}
+.cbtn:hover{background:var(--surface-2)}
+
+/* Stage */
+.stage-wrap{
+  min-height:calc(100vh - 58px);padding:20px 24px 36px;
+  display:flex;flex-direction:column;align-items:center;gap:16px;
+}
+.hint-bar{
+  display:inline-flex;align-items:center;gap:8px;max-width:940px;
+  padding:7px 15px;border-radius:99px;
+  background:var(--nav-bg);border:1px solid var(--nav-border);
+  font-size:12.5px;color:var(--stage-dim);text-align:center;
+}
+.hint-bar b{color:var(--stage-ink);font-weight:600}
+.hint-dot{width:6px;height:6px;border-radius:50%;background:var(--accent);flex:none}
+
+/* Simulated macOS Desktop */
+.desktop{
+  width:min(980px, 100%);height:600px;border-radius:18px;overflow:hidden;
+  position:relative;background:var(--wall);
+  box-shadow:var(--pop-shadow);
+  display:flex;flex-direction:column;
+}
+.menubar{
+  height:28px;flex:none;padding:0 14px;
+  display:flex;align-items:center;justify-content:space-between;
+  background:var(--menubar);color:var(--menubar-ink);
+  backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);
+  border-bottom:.5px solid var(--hairline);
+  font-size:12px;font-weight:560;user-select:none;z-index:20;
+}
+.mb-left,.mb-right{display:flex;align-items:center;gap:14px}
+.mb-right{gap:8px}
+.mb-item{
+  height:22px;padding:0 7px;border-radius:5px;
+  display:inline-flex;align-items:center;gap:5px;
+  font-size:11.5px;font-weight:600;cursor:pointer;
+  transition:background .14s ease, color .14s ease;
+}
+.mb-item:hover{background:var(--row-hover)}
+.mb-item.active{background:var(--accent-soft);color:var(--accent)}
+.mb-item.busy{background:var(--accent);color:#fff}
+.mb-item.pending{background:var(--amber);color:#fff}
+
+/* Left Control & Explanation Card */
+.sim-panel{
+  position:absolute;left:24px;top:52px;width:274px;
+  padding:14px;border-radius:15px;
+  background:var(--glass);backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px);
+  border:.5px solid var(--hairline-2);box-shadow:var(--card-shadow);
+  color:var(--ink);display:flex;flex-direction:column;gap:10px;z-index:10;
+}
+.sim-title{font-size:11px;font-weight:650;color:var(--dim);letter-spacing:.3px;text-transform:uppercase}
+.sim-status{
+  padding:10px 11px;border-radius:10px;background:var(--surface);
+  border:.5px solid var(--hairline);font-size:12px;line-height:1.5;color:var(--ink-2);
+}
+.sim-status b{color:var(--ink);font-weight:620}
+.sim-btn{
+  width:100%;height:34px;border-radius:9px;font-size:12.5px;font-weight:580;
+  background:var(--accent);color:#fff;
+}
+.sim-btn:hover{background:var(--accent-hover)}
+.sim-btn.sec{background:var(--surface);border:.5px solid var(--hairline-2);color:var(--ink)}
+.sim-btn.sec:hover{background:var(--surface-2)}
+
+/* Authentic macOS System Notification Banner (Top-Right) */
+.notif-slot{
+  position:absolute;top:40px;right:16px;width:344px;z-index:30;
+  display:flex;flex-direction:column;align-items:flex-end;gap:6px;
+}
+.macos-notif{
+  width:344px;border-radius:16px;padding:12px 13px;
+  background:var(--notif-bg);color:var(--ink);
+  backdrop-filter:blur(36px) saturate(190%);-webkit-backdrop-filter:blur(36px) saturate(190%);
+  border:.5px solid var(--hairline-2);
+  box-shadow:var(--notif-shadow);
+  position:relative;cursor:pointer;
+  animation:notifIn .24s cubic-bezier(.18,.89,.32,1.12);
+}
+@keyframes notifIn{from{opacity:0;transform:translateX(24px) scale(.97)}to{opacity:1;transform:none}}
+.macos-notif-row{display:flex;align-items:flex-start;gap:10px}
+.notif-app-icon{
+  width:36px;height:36px;border-radius:9px;flex:none;
+  background:linear-gradient(145deg,#2C92FF,#0060DF);color:#fff;
+  display:grid;place-items:center;
+  box-shadow:inset 0 .5px 0 rgba(255,255,255,.35), 0 2px 6px rgba(0,122,255,.28);
+}
+.notif-body{flex:1;min-width:0;padding-right:42px}
+.notif-title{font-size:13px;font-weight:660;line-height:1.3;color:var(--ink)}
+.notif-text{font-size:12px;color:var(--ink-2);margin-top:2px;line-height:1.35}
+.notif-time{position:absolute;top:11px;right:13px;font-size:10.5px;color:var(--dim)}
+.notif-options-btn{
+  position:absolute;right:11px;bottom:10px;
+  height:22px;padding:0 8px;border-radius:99px;
+  background:var(--surface);border:.5px solid var(--hairline-2);
+  font-size:11px;font-weight:580;color:var(--ink);
+  box-shadow:0 1px 2px rgba(0,0,0,.06);
+  opacity:0;transition:opacity .15s ease;
+}
+.macos-notif:hover .notif-options-btn,
+.macos-notif.menu-open .notif-options-btn{opacity:1}
+.notif-menu{
+  width:148px;border-radius:10px;padding:4px;
+  background:var(--glass);backdrop-filter:blur(28px);-webkit-backdrop-filter:blur(28px);
+  border:.5px solid var(--hairline-2);box-shadow:var(--pop-shadow);
+  display:flex;flex-direction:column;gap:2px;
+  animation:fadeIn .12s ease;
+}
+@keyframes fadeIn{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+.notif-menu button{
+  width:100%;height:27px;padding:0 9px;justify-content:flex-start;
+  font-size:12px;font-weight:520;border-radius:6.5px;color:var(--ink);
+}
+.notif-menu button:hover{background:var(--accent);color:#fff}
+.notif-menu button.danger:hover{background:var(--danger);color:#fff}
+.notif-tag{
+  display:inline-flex;align-items:center;gap:4px;
+  font-size:10px;font-weight:620;color:var(--dim);
+  padding:2px 7px;border-radius:99px;background:var(--pill-bg);
+  margin-bottom:5px;
+}
+
+/* Native Menu Bar Popover (368px) */
+.popover-anchor{
+  position:absolute;top:36px;right:20px;width:368px;z-index:25;
+  display:flex;flex-direction:column;align-items:flex-end;
+}
+.pop-caret{
+  width:12px;height:12px;margin-right:76px;margin-bottom:-6px;
+  background:var(--glass);transform:rotate(45deg);
+  border-left:.5px solid var(--hairline-2);border-top:.5px solid var(--hairline-2);
+  position:relative;z-index:2;
+}
+.popover{
+  width:368px;border-radius:15px;overflow:hidden;
+  background:var(--glass);color:var(--ink);
+  backdrop-filter:blur(32px) saturate(190%);-webkit-backdrop-filter:blur(32px) saturate(190%);
+  box-shadow:var(--pop-shadow);
+  display:flex;flex-direction:column;position:relative;z-index:3;
+}
+.pop-head{
+  height:44px;padding:0 12px 0 14px;
+  display:flex;align-items:center;justify-content:space-between;
+  border-bottom:.5px solid var(--hairline);
+}
+.pop-head-l{display:flex;align-items:center;gap:7px;font-size:13.5px;font-weight:640}
+.ip-pill{
+  display:inline-flex;align-items:center;gap:5px;
+  font-size:11px;color:var(--dim);padding:2px 7px;border-radius:99px;background:var(--pill-bg);
+}
+.dot{width:6px;height:6px;border-radius:50%;background:var(--online)}
+.pop-body{padding:11px;display:flex;flex-direction:column;gap:10px;max-height:460px;overflow:auto}
+
+.suppress-badge{
+  display:inline-flex;align-items:center;gap:6px;align-self:flex-start;
+  padding:4px 10px;border-radius:99px;
+  background:var(--online-soft);color:var(--online);
+  font-size:11px;font-weight:600;
+}
+.card{
+  background:var(--surface);border-radius:12px;
+  border:.5px solid var(--hairline);box-shadow:var(--card-shadow);
+  overflow:hidden;
+}
+.batch-card{padding:11px 12px;display:flex;flex-direction:column;gap:8px}
+.batch-card.ask{
+  border-color:rgba(0,122,255,.35);
+  background:linear-gradient(180deg, var(--accent-soft), var(--surface) 75%);
+}
+.batch-top{display:flex;align-items:center;gap:10px}
+.f-ico{
+  width:32px;height:32px;border-radius:8.5px;flex:none;
+  display:grid;place-items:center;
+  background:var(--accent-soft);color:var(--accent);
+}
+.f-ico.green{background:var(--online-soft);color:var(--online)}
+.f-meta{flex:1;min-width:0}
+.f-name{font-size:12.5px;font-weight:620;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.f-sub{font-size:11px;color:var(--dim);margin-top:1px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.prog-track{height:4px;border-radius:99px;background:var(--seg-bg);overflow:hidden}
+.prog-fill{height:100%;border-radius:99px;background:var(--accent);transition:width .22s ease}
+.prog-fill.green{background:var(--online)}
+.prog-row{display:flex;justify-content:space-between;font-size:11px;color:var(--dim)}
+.prog-row b{color:var(--accent);font-weight:620}
+.prog-row b.green{color:var(--online)}
+.btn-row{display:flex;gap:7px}
+.btn-sm{flex:1;height:29px;border-radius:8px;font-size:12px;font-weight:580}
+.btn-sm.pri{background:var(--accent);color:#fff}
+.btn-sm.pri:hover{background:var(--accent-hover)}
+.btn-sm.sec{background:var(--surface-2);color:var(--ink)}
+.btn-sm.sec:hover{background:var(--seg-bg)}
+
+.file-sublist{
+  padding:6px 9px;border-radius:9px;background:var(--surface-2);
+  display:flex;flex-direction:column;gap:4px;font-size:11.5px;color:var(--ink-2);
+}
+.file-sublist div{display:flex;justify-content:space-between;gap:8px}
+.file-sublist span:last-child{color:var(--dim)}
+
+.sec-lbl{
+  display:flex;justify-content:space-between;padding:0 4px;
+  font-size:11px;font-weight:620;color:var(--dim);
+}
+.row{
+  display:flex;align-items:center;gap:10px;padding:8px 11px;
+  transition:background .12s ease;
+}
+.row + .row{border-top:.5px solid var(--hairline)}
+.row:hover{background:var(--row-hover)}
+.finder-pill{
+  font-size:11px;font-weight:580;color:var(--accent);
+  padding:3px 7px;border-radius:6px;background:var(--accent-soft);
+}
+
+/* Matrix Summary Footer */
+.compare-grid{
+  width:min(980px,100%);display:grid;grid-template-columns:repeat(3,1fr);gap:12px;
+}
+.cmp-card{
+  background:var(--surface);border:.5px solid var(--nav-border);
+  border-radius:13px;padding:12px 14px;box-shadow:var(--card-shadow);
+}
+.cmp-card b{font-size:12.5px;font-weight:650;display:flex;align-items:center;gap:6px;margin-bottom:4px}
+.cmp-card p{font-size:11.5px;color:var(--stage-dim);line-height:1.5}
+.toast{
+  position:absolute;bottom:16px;left:50%;transform:translateX(-50%);z-index:40;
+  padding:7px 14px;border-radius:99px;font-size:12px;font-weight:560;
+  background:rgba(28,28,30,.92);color:#fff;box-shadow:0 6px 20px rgba(0,0,0,.22);
+}
+html[data-theme="dark"] .toast{background:rgba(245,245,247,.95);color:#1D1D1F}
+@media(max-width:860px){.compare-grid{grid-template-columns:1fr}.sim-panel{width:220px}}
+</style>
+</head>
+<body>
+
+<header class="top-nav">
+  <div class="brand">
+    <div class="brand-mark">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 9h14l-4-4"/><path d="M19 15H5l4 4"/></svg>
+    </div>
+    <b>局域互传</b>
+    <span class="tag-v5">v5 原生通知方案</span>
+    <span class="brand-sub">零自定义悬浮卡 · 仅系统原生通知 · 批量防抖聚合</span>
+  </div>
+  <div class="seg" id="scene-seg"></div>
+  <div class="controls">
+    <button class="cbtn" id="theme-btn"></button>
+  </div>
+</header>
+
+<main class="stage-wrap">
+  <div class="hint-bar"><span class="hint-dot"></span><span id="hint"></span></div>
+
+  <div class="desktop" id="desktop"></div>
+
+  <section class="compare-grid">
+    <div class="cmp-card">
+      <b>✅ 彻底取消自定义悬浮卡</b>
+      <p>移除自绘 <code>FloatingCardController</code>，全场景只走 macOS <b>UNUserNotificationCenter</b> 原生横幅，永不再出现「双卡片重叠」。</p>
+    </div>
+    <div class="cmp-card">
+      <b>✅ 多文件防抖聚合（零闪跳）</b>
+      <p>传输进行中不弹通知、不逐个闪跳；等活跃任务清空并防抖 0.8s 后，合并发出 <b>1 条</b>系统完成通知。</p>
+    </div>
+    <div class="cmp-card">
+      <b>ℹ️ 原生通知的真实边界</b>
+      <p>macOS 原生横幅<b>不支持动态进度条</b>，且动作按钮默认收在悬停「选项 ▾」里；因此进度只在菜单栏 <code>⇄ 42%</code> 静默显示，点按横幅唤起浮窗一键处理。</p>
+    </div>
+  </section>
+</main>
+
+<script>
+const $ = s => document.querySelector(s);
+
+const IC = {
+  arrows:'<path d="M5 9h14l-4-4"/><path d="M19 15H5l4 4"/>',
+  photo:'<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10" r="1.4"/><path d="m21 15-5-5L6 19"/>',
+  play:'<polygon points="8,6 19,12 8,18" fill="currentColor" stroke="none"/>',
+  folder:'<path d="M3 7a2 2 0 0 1 2-2h4.6l2 2H19a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/>',
+  phone:'<rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M10.5 18.5h3"/>',
+  down:'<path d="M12 5v14m0 0-5-5m5 5 5-5"/>',
+  sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+  moon:'<path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11Z"/>',
+  chevD:'<path d="m6 9 6 6 6-6"/>',
+  check:'<path d="M5 12.5 9.5 17 19 7"/>'
+};
+const ic = (k, s=15) => `<svg class="ic" style="width:${s}px;height:${s}px" viewBox="0 0 24 24">${IC[k]||''}</svg>`;
+
+const SCENES = [
+  { id:'batch', label:'① 批量自动接收', hint:'<b>批量 6 文件自动接收（防抖聚合）</b> · 传输中桌面零弹窗，仅顶部菜单栏静默计数 <code>⇄ 1/6 → 6/6</code>；全部完成防抖后，只弹 <b>1 条</b>系统原生通知。' },
+  { id:'large', label:'② 大文件接收', hint:'<b>256 MB 大录屏自动接收</b> · 因 macOS 原生通知不支持进度条，传输期间不弹自定义卡片，菜单栏静默显示 <code>⇄ 42%</code>；完成后弹 1 条原生完成通知。' },
+  { id:'ask', label:'③ 手动审批来件', hint:'<b>原生通知审批</b> · 悬停右上角系统横幅点击真实 macOS「<b>选项 ▾</b>」即可接受/拒绝，或直接<b>点按横幅主体</b>唤起菜单栏浮窗一键「全部接受 (3)」。' },
+  { id:'fg', label:'④ 前台浮窗已打开', hint:'<b>前台静默抑制</b> · 菜单栏浮窗展开时，<code>willPresent</code> 返回空，系统横幅与响铃完全静音，只在浮窗内更新聚合进度与结果。' }
+];
+
+const state = {
+  scene:'batch',
+  theme:'light',
+  popoverOpen:false,
+  expandAskList:false,
+  notifMenuOpen:false,
+  phase:'idle', // idle | running | pending | done
+  cur:0,
+  total:6,
+  pct:0,
+  notif:null, // { type:'done'|'ask', title, text, time, actionLabel }
+  toast:''
+};
+
+let timer = null;
+let settleTimer = null;
+
+function clearTimers(){
+  clearInterval(timer);
+  clearTimeout(settleTimer);
+}
+
+function showToast(msg){
+  state.toast = msg;
+  render();
+  setTimeout(()=>{ if(state.toast === msg){ state.toast = ''; render(); } }, 2200);
+}
+
+function startBatch(){
+  clearTimers();
+  state.phase = 'running';
+  state.cur = 0;
+  state.total = 6;
+  state.pct = 0;
+  state.notif = null;
+  state.notifMenuOpen = false;
+  render();
+  timer = setInterval(()=>{
+    state.cur++;
+    state.pct = Math.round((state.cur / state.total) * 100);
+    if(state.cur >= state.total){
+      clearInterval(timer);
+      render();
+      // 0.6s debounce after the last file settles -> exactly ONE native notification!
+      settleTimer = setTimeout(()=>{
+        state.phase = 'done';
+        if(!state.popoverOpen){
+          state.notif = {
+            type:'done',
+            title:'已收到 iPhone 16 Pro 的 6 个文件',
+            text:'IMG_4830.PNG 等（共 24.8 MB）· 点按打开今日文件夹',
+            time:'现在',
+            actionLabel:'打开今日文件夹'
+          };
+        }
+        render();
+      }, 600);
+    } else {
+      render();
+    }
+  }, 420);
+}
+
+function startLarge(){
+  clearTimers();
+  state.phase = 'running';
+  state.cur = 1;
+  state.total = 1;
+  state.pct = 12;
+  state.notif = null;
+  state.notifMenuOpen = false;
+  render();
+  timer = setInterval(()=>{
+    state.pct += 16;
+    if(state.pct >= 100){
+      state.pct = 100;
+      clearInterval(timer);
+      state.phase = 'done';
+      if(!state.popoverOpen){
+        state.notif = {
+          type:'done',
+          title:'已收到 Redmi Note 17 Pro 的文件',
+          text:'游戏性能录屏-4K.mp4（256 MB）· 点按在 Finder 中显示',
+          time:'现在',
+          actionLabel:'在 Finder 中显示'
+        };
+      }
+      render();
+    } else {
+      render();
+    }
+  }, 360);
+}
+
+function startAsk(){
+  clearTimers();
+  state.popoverOpen = false;
+  state.expandAskList = false;
+  state.notifMenuOpen = false;
+  state.phase = 'pending';
+  state.cur = 0;
+  state.total = 3;
+  state.pct = 0;
+  state.notif = {
+    type:'ask',
+    title:'iPhone 16 Pro 发来 3 个文件',
+    text:'登录流程录屏.mp4 等（共 112 MB）· 悬停点「选项」或点按打开浮窗',
+    time:'现在'
+  };
+  render();
+}
+
+function acceptAskBatch(){
+  clearTimers();
+  state.notif = null;
+  state.notifMenuOpen = false;
+  state.phase = 'running';
+  state.cur = 0;
+  state.total = 3;
+  state.pct = 0;
+  render();
+  timer = setInterval(()=>{
+    state.cur++;
+    state.pct = Math.round((state.cur / state.total) * 100);
+    if(state.cur >= state.total){
+      clearInterval(timer);
+      settleTimer = setTimeout(()=>{
+        state.phase = 'done';
+        if(!state.popoverOpen){
+          state.notif = {
+            type:'done',
+            title:'已收到 iPhone 16 Pro 的 3 个文件',
+            text:'登录流程录屏.mp4 等（共 112 MB）· 点按打开今日文件夹',
+            time:'现在',
+            actionLabel:'打开今日文件夹'
+          };
+        }
+        render();
+      }, 550);
+    } else {
+      render();
+    }
+  }, 460);
+}
+
+function setScene(id){
+  state.scene = id;
+  state.notifMenuOpen = false;
+  state.expandAskList = false;
+  if(id === 'batch'){ state.popoverOpen = false; startBatch(); }
+  else if(id === 'large'){ state.popoverOpen = false; startLarge(); }
+  else if(id === 'ask'){ startAsk(); }
+  else if(id === 'fg'){ state.popoverOpen = true; startBatch(); }
+}
+
+function menuBarBadge(){
+  if(state.phase === 'pending') return { cls:'pending', label:` ${state.total} 待收` };
+  if(state.phase === 'running'){
+    return { cls:'busy', label: state.total > 1 ? ` ${state.cur}/${state.total}` : ` ${state.pct}%` };
+  }
+  return { cls: state.popoverOpen ? 'active' : '', label:'' };
+}
+
+function renderPopover(){
+  if(!state.popoverOpen) return '';
+  let topBlock = '';
+  if(state.phase === 'pending'){
+    topBlock = `
+      <div class="card batch-card ask">
+        <div class="batch-top">
+          <div class="f-ico">${ic('phone',16)}</div>
+          <div class="f-meta">
+            <div class="f-name">iPhone 16 Pro 发来 3 个文件</div>
+            <div class="f-sub">共 112 MB · 剩余 54s</div>
+          </div>
+          <button style="font-size:11px;color:var(--accent)" data-act="toggle-ask-list">${state.expandAskList ? '收起' : '查看'}</button>
+        </div>
+        ${state.expandAskList ? `
+          <div class="file-sublist">
+            <div><span>登录流程录屏.mp4</span><span>86.4 MB</span></div>
+            <div><span>bug-shot-01.png</span><span>12.8 MB</span></div>
+            <div><span>bug-shot-02.png</span><span>12.8 MB</span></div>
+          </div>
+        ` : ''}
+        <div class="btn-row">
+          <button class="btn-sm sec" data-act="decline-ask">全部拒绝</button>
+          <button class="btn-sm pri" data-act="accept-ask">全部接受 (3)</button>
+        </div>
+      </div>`;
+  } else if(state.phase === 'running'){
+    const isBatch = state.total > 1;
+    topBlock = `
+      <div class="card batch-card">
+        <div class="batch-top">
+          <div class="f-ico green">${ic('down',15)}</div>
+          <div class="f-meta">
+            <div class="f-name">${isBatch ? `自动接收中 · ${state.total} 个文件` : '自动接收中 · 游戏性能录屏-4K.mp4'}</div>
+            <div class="f-sub">${isBatch ? `来自 iPhone 16 Pro · 正在保存第 ${Math.min(state.cur+1, state.total)} 个` : '来自 Redmi Note 17 Pro · 256 MB'}</div>
+          </div>
+          <button style="font-size:11.5px;color:var(--dim)" data-act="cancel-tx">取消</button>
+        </div>
+        <div class="prog-track"><div class="prog-fill green" style="width:${state.pct}%"></div></div>
+        <div class="prog-row num"><b class="green">${isBatch ? `${state.cur} / ${state.total} · ${state.pct}%` : `${state.pct}%`}</b><span>${isBatch ? '24.8 MB' : '58.4 MB/s'}</span></div>
+      </div>`;
+  }
+
+  return `
+    <div class="popover-anchor">
+      <div class="pop-caret"></div>
+      <div class="popover">
+        <div class="pop-head">
+          <div class="pop-head-l">
+            <span>局域互传</span>
+            <span class="ip-pill"><span class="dot"></span><span class="mono">192.168.1.18</span></span>
+          </div>
+          <button style="font-size:11.5px;color:var(--dim)" data-act="toggle-pop">收起</button>
+        </div>
+        <div class="pop-body">
+          ${state.scene === 'fg' ? `<div class="suppress-badge">${ic('check',12)} 浮窗在前台 · 已静默抑制系统通知</div>` : ''}
+          ${topBlock}
+          <div class="sec-lbl"><span>最近传输</span><button style="font-size:11px;color:var(--accent)" data-act="open-finder">今日文件夹 ›</button></div>
+          <div class="card">
+            ${state.phase === 'done' && state.total > 1 ? `
+              <div class="row">
+                <div class="f-ico green" style="width:28px;height:28px;border-radius:7px">${ic('photo',13)}</div>
+                <div class="f-meta">
+                  <div class="f-name" style="font-size:12px">已收到 ${state.total} 个文件</div>
+                  <div class="f-sub">来自 iPhone 16 Pro · 刚刚（已聚合成 1 组）</div>
+                </div>
+                <button class="finder-pill" data-act="open-finder">Finder</button>
+              </div>
+            ` : ''}
+            <div class="row">
+              <div class="f-ico" style="width:28px;height:28px;border-radius:7px">${ic('play',12)}</div>
+              <div class="f-meta">
+                <div class="f-name" style="font-size:12px">${state.scene==='large' && state.phase==='done' ? '游戏性能录屏-4K.mp4' : '登录流程录屏.mp4'}</div>
+                <div class="f-sub">来自 ${state.scene==='large' ? 'Redmi Note 17 Pro · 256 MB' : 'iPhone 16 Pro · 86.4 MB'}</div>
+              </div>
+              <button class="finder-pill" data-act="open-finder">Finder</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>`;
+}
+
+function renderNotif(){
+  if(!state.notif || state.popoverOpen) return '';
+  const n = state.notif;
+  return `
+    <div class="notif-slot">
+      <div class="notif-tag">macOS 系统原生通知 · UNUserNotificationCenter</div>
+      <div class="macos-notif ${state.notifMenuOpen ? 'menu-open' : ''}" data-act="click-notif">
+        <div class="macos-notif-row">
+          <div class="notif-app-icon">${ic('arrows',18)}</div>
+          <div class="notif-body">
+            <div class="notif-title">${n.title}</div>
+            <div class="notif-text">${n.text}</div>
+          </div>
+        </div>
+        <span class="notif-time">${n.time}</span>
+        <button class="notif-options-btn" data-act="toggle-notif-menu">选项 ${ic('chevD',11)}</button>
+      </div>
+      ${state.notifMenuOpen ? `
+        <div class="notif-menu">
+          ${n.type === 'ask' ? `
+            <button data-act="accept-ask">接受（全部 3 个）</button>
+            <button class="danger" data-act="decline-ask">拒绝</button>
+          ` : `
+            <button data-act="open-finder">${n.actionLabel}</button>
+          `}
+        </div>
+      ` : ''}
+    </div>`;
+}
+
+function render(){
+  document.documentElement.setAttribute('data-theme', state.theme);
+  $('#scene-seg').innerHTML = SCENES.map(s =>
+    `<button class="${state.scene===s.id?'active':''}" data-scene="${s.id}">${s.label}</button>`
+  ).join('');
+  $('#theme-btn').innerHTML = state.theme==='light' ? `${ic('moon',13)} 深色` : `${ic('sun',13)} 浅色`;
+  $('#hint').innerHTML = SCENES.find(s => s.id === state.scene).hint;
+
+  const badge = menuBarBadge();
+  const statusDesc = state.phase === 'running'
+    ? (state.total > 1
+        ? `<b>传输中：第 ${state.cur}/${state.total} 个</b><br>桌面零弹窗，等最后 1 个文件传完并防抖 0.6s 后，合并弹 1 条原生通知。`
+        : `<b>传输中：${state.pct}%</b><br>原生通知无进度条 API，进度只在菜单栏静默显示；完成后弹 1 条原生通知。`)
+    : state.phase === 'pending'
+      ? `<b>待审批：3 个文件</b><br>已发 1 条原生聚合通知。可悬停横幅点「选项 ▾」直接接受，或点按横幅主体唤起菜单栏浮窗。`
+      : state.popoverOpen
+        ? `<b>完成（前台静默）</b><br>浮窗已展开，<code>willPresent</code> 返回空，没有弹出多余的系统通知横幅。`
+        : `<b>完成（仅 1 条原生通知）</b><br>没有任何自定义卡片闪跳，右上角只留 1 条 macOS 原生完成通知。`;
+
+  $('#desktop').innerHTML = `
+    <div class="menubar">
+      <div class="mb-left">
+        <span style="font-size:14px"></span>
+        <b>Finder</b>
+        <span style="opacity:.7">文件</span>
+        <span style="opacity:.7">编辑</span>
+      </div>
+      <div class="mb-right">
+        <button class="mb-item ${badge.cls}" data-act="toggle-pop" title="点击展开/收起菜单栏浮窗">
+          ${ic('arrows',12)}${badge.label ? `<span class="num">${badge.label}</span>` : ''}
+        </button>
+        <span style="opacity:.75">21:10</span>
+      </div>
+    </div>
+
+    <div class="sim-panel">
+      <div class="sim-title">当前状态 · 点按体验</div>
+      <div class="sim-status">${statusDesc}</div>
+      <button class="sim-btn" data-act="replay">
+        ${state.scene==='batch' ? '重播 6 文件连发' : state.scene==='large' ? '重播 256MB 录屏接收' : state.scene==='ask' ? '重播 3 文件审批通知' : '重播前台 6 文件接收'}
+      </button>
+      <button class="sim-btn sec" data-act="toggle-pop">
+        ${state.popoverOpen ? '收起菜单栏浮窗' : '点击菜单栏展开浮窗'}
+      </button>
+    </div>
+
+    ${renderPopover()}
+    ${renderNotif()}
+    ${state.toast ? `<div class="toast">${state.toast}</div>` : ''}
+  `;
+}
+
+document.addEventListener('click', e => {
+  const sc = e.target.closest('[data-scene]');
+  if(sc){ setScene(sc.dataset.scene); return; }
+  if(e.target.closest('#theme-btn')){ state.theme = state.theme==='light'?'dark':'light'; render(); return; }
+
+  const act = e.target.closest('[data-act]');
+  if(!act) return;
+  const k = act.dataset.act;
+  if(k === 'toggle-pop'){
+    state.popoverOpen = !state.popoverOpen;
+    if(state.popoverOpen){ state.notif = null; state.notifMenuOpen = false; }
+    render();
+  } else if(k === 'toggle-notif-menu'){
+    e.stopPropagation();
+    state.notifMenuOpen = !state.notifMenuOpen;
+    render();
+  } else if(k === 'click-notif'){
+    if(state.notif?.type === 'ask'){
+      state.notif = null; state.notifMenuOpen = false; state.popoverOpen = true;
+      render();
+    } else {
+      state.notif = null; state.notifMenuOpen = false;
+      showToast('已在 Finder 打开今日文件夹');
+    }
+  } else if(k === 'toggle-ask-list'){
+    state.expandAskList = !state.expandAskList;
+    render();
+  } else if(k === 'accept-ask'){
+    acceptAskBatch();
+  } else if(k === 'decline-ask'){
+    clearTimers(); state.notif = null; state.notifMenuOpen = false; state.phase = 'idle';
+    showToast('已拒绝本次 3 个文件');
+  } else if(k === 'cancel-tx'){
+    clearTimers(); state.phase = 'idle';
+    showToast('已取消接收');
+  } else if(k === 'open-finder'){
+    state.notif = null; state.notifMenuOpen = false;
+    showToast('已在 Finder 打开今日文件夹');
+  } else if(k === 'replay'){
+    setScene(state.scene);
+  }
+});
+
+setScene('batch');
+</script>
+</body>
+</html>
